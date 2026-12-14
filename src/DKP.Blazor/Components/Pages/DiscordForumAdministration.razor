@@ -21,7 +21,7 @@
                     <RadzenText Text="@SectionTitle(section.SectionKey)" TextStyle="TextStyle.H5" />
                     <RadzenText Text="@Status(section)" />
                 </RadzenStack>
-                <RadzenTextArea @bind-Value="drafts[section.SectionKey]" Rows="5" MaxLength="4000" Style="width:100%;" />
+                <RadzenTextArea @bind-Value="drafts[section.SectionKey]" Rows="5" MaxLength="@UpdateDiscordForumSectionRequest.MaxContentLength" Style="width:100%;" />
                 <RadzenStack Orientation="Orientation.Horizontal" Gap="0.5rem">
                     <RadzenButton Text="Save initial message" Icon="save" Click="@(() => SaveAsync(section))" Disabled="@busy" />
                     <RadzenButton Text="Create new thread" Icon="add_comment" ButtonStyle="ButtonStyle.Warning" Click="@(() => ProvisionAsync(section))" Disabled="@busy" />
@@ -59,9 +59,13 @@
         busy = true;
         try
         {
-            await Commands.UpdateContentAsync(section.SectionKey, new UpdateDiscordForumSectionRequest(drafts[section.SectionKey]));
-            await ReloadAsync();
-            NotificationService.Notify(NotificationSeverity.Success, "Saved", "The Discord initial message was updated.");
+            var saved = await Commands.UpdateContentAsync(section.SectionKey, new UpdateDiscordForumSectionRequest(drafts[section.SectionKey]));
+            sections = sections.Select(item => item.SectionKey == saved.SectionKey ? saved : item).ToArray();
+            drafts[saved.SectionKey] = saved.InitialMessageContent;
+            var feedback = saved is { ThreadId: not null, InitialMessageId: not null }
+                ? "The update to the existing Discord post is queued."
+                : "The message will be used when the forum thread is created.";
+            NotificationService.Notify(NotificationSeverity.Success, "Saved", feedback);
         }
         catch (Exception exception) { NotificationService.Notify(NotificationSeverity.Error, "Unable to save", exception.Message); }
         finally { busy = false; }

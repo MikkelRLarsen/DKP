@@ -116,8 +116,14 @@ public sealed class DkpApiClient(HttpClient httpClient, DiscordBotSettings setti
     public Task<BotReviewNotificationPreferenceDto?> ToggleReviewNotificationsAsync(string discordUserId, CancellationToken cancellationToken)
         => SendShopAsync<BotReviewNotificationPreferenceDto>(HttpMethod.Post, "/api/bot/notifications/preferences/review-toggle", discordUserId, null, cancellationToken);
 
-    public Task<IReadOnlyList<BotNotificationDto>?> GetPendingNotificationsAsync(CancellationToken cancellationToken, string? target = null)
-        => SendBotAsync<IReadOnlyList<BotNotificationDto>>(HttpMethod.Get, $"/api/bot/notifications/pending?limit=10{(target is null ? string.Empty : $"&target={Uri.EscapeDataString(target)}")}", null, cancellationToken);
+    public Task<IReadOnlyList<BotNotificationDto>?> GetPendingNotificationsAsync(CancellationToken cancellationToken,
+        string? target = null, bool includeForumEdits = false)
+    {
+        var targetFilter = target is null ? string.Empty : $"&target={Uri.EscapeDataString(target)}";
+        var forumEdits = includeForumEdits ? "&includeForumEdits=true" : string.Empty;
+        return SendBotAsync<IReadOnlyList<BotNotificationDto>>(
+            HttpMethod.Get, $"/api/bot/notifications/pending?limit=10{targetFilter}{forumEdits}", null, cancellationToken);
+    }
 
     public Task<IReadOnlyList<BotForumSectionDto>?> GetForumSectionsAsync(CancellationToken cancellationToken)
         => SendBotAsync<IReadOnlyList<BotForumSectionDto>>(HttpMethod.Get, "/api/bot/forum-sections", null, cancellationToken);

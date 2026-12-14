@@ -2,6 +2,8 @@ namespace DKP.Domain;
 
 public sealed class DiscordNotificationOutbox
 {
+    public const string ForumInitialMessageEdit = "ForumInitialMessageEdit";
+
     private DiscordNotificationOutbox() { }
 
     public DiscordNotificationOutbox(string notificationType, string payload, DateTime createdAtUtc, Guid? requestId = null, string? recipientDiscordUserId = null)

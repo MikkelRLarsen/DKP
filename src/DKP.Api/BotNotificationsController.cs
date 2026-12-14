@@ -14,10 +14,10 @@ public sealed class BotNotificationsController(
     ILogger<BotNotificationsController> logger) : ControllerBase
 {
     [HttpGet("pending")]
-    public async Task<IActionResult> PendingAsync([FromQuery] int limit, [FromQuery] string? target, CancellationToken ct)
+    public async Task<IActionResult> PendingAsync([FromQuery] int limit, [FromQuery] string? target, [FromQuery] bool includeForumEdits, CancellationToken ct)
     {
         if (!Authorized()) return Unauthorized();
-        return Ok(await queries.ClaimPendingAsync(limit <= 0 ? 10 : limit, target, ct));
+        return Ok(await queries.ClaimPendingAsync(limit <= 0 ? 10 : limit, target, includeForumEdits, ct));
     }
 
     [HttpPost("{id:guid}/sent")]

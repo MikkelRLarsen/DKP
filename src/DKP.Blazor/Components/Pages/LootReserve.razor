@@ -172,8 +172,8 @@
     {
         var included = rows.Where(row => row.IsReady && !row.Struck && row.SelectedCharacter is not null)
             .OrderBy(row => row.SelectedCharacter!.LastName).ThenBy(row => row.SelectedCharacter!.FirstName);
-        var lines = new List<string> { "FirstName,LastName,ExtraReserve,RollBonus" };
-        lines.AddRange(included.Select(row => string.Join(',', Csv(row.SelectedCharacter!.FirstName), Csv(row.SelectedCharacter.LastName), row.ExtraReserve, row.RollBonus)));
+        var lines = new List<string> { "Player,ExtraReserve,RollBonus" };
+        lines.AddRange(included.Select(row => string.Join(',', Csv(row.SelectedCharacter!.FullName), row.ExtraReserve, row.RollBonus)));
         exportText = string.Join("\r\n", lines);
         NotificationService.Notify(NotificationSeverity.Success, "Text generated", "The export text is ready to copy.");
     }

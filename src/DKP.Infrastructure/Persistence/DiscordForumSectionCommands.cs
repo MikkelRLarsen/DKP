@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DKP.Domain;
 using DKP.Facade.Commands;
 using DKP.Facade.Contracts;
@@ -15,13 +16,25 @@ public sealed class DiscordForumSectionCommands(IDbContextFactory<DkpDbContext> 
         var guildId = configuration["Discord:GuildId"]?.Trim() is { Length: > 0 } configuredGuild
             ? configuredGuild
             : throw new InvalidOperationException("Discord:GuildId is not configured.");
+        var now = time.GetUtcNow().UtcDateTime;
         var section = await db.DiscordForumSections.SingleOrDefaultAsync(x => x.GuildId == guildId && x.SectionKey == sectionKey, cancellationToken);
         if (section is null)
         {
-            section = new DiscordForumSection(guildId, sectionKey, DefaultContent(sectionKey), time.GetUtcNow().UtcDateTime);
+            section = new DiscordForumSection(guildId, sectionKey, DefaultContent(sectionKey), now);
             db.DiscordForumSections.Add(section);
         }
-        section.SetContent(request.InitialMessageContent, time.GetUtcNow().UtcDateTime);
+
+        section.SetContent(request.InitialMessageContent, now);
+        if (section.InitialMessageContent.Length > UpdateDiscordForumSectionRequest.MaxContentLength)
+            throw new ArgumentException($"The initial message must be at most {UpdateDiscordForumSectionRequest.MaxContentLength} characters.");
+
+        if (section is { ThreadId: not null, InitialMessageId: not null })
+        {
+            // Read the latest text and mapping on delivery so retrying an older save cannot restore old text.
+            db.DiscordNotificationOutbox.Add(new DiscordNotificationOutbox(
+                DiscordNotificationOutbox.ForumInitialMessageEdit, JsonSerializer.Serialize(section.Id), now, section.Id));
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return Map(section);
     }
