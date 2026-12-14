@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Discord;
 using Discord.Interactions;
+using Discord.Rest;
 using Discord.WebSocket;
 
 namespace DKP.DiscordBot;
@@ -55,14 +56,21 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
         {
             try
             {
-                var pending = await api.GetPendingNotificationsAsync(cancellationToken, settings.NotificationChannelId is null && settings.MemberNotificationChannelId is null ? "dm" : null);
+                var target = settings.NotificationChannelId is null && settings.MemberNotificationChannelId is null ? "dm" : null;
+                var pending = await api.GetPendingNotificationsAsync(cancellationToken, target,
+                    includeForumEdits: settings.MemberNotificationMode == "forum");
                 if (pending is not null)
                 {
                     foreach (var notification in pending)
                     {
                         try
                         {
-                            if (notification.Action == "delete")
+                            if (notification.NotificationType == "ForumInitialMessageEdit")
+                            {
+                                var initialMessageId = await UpdateForumInitialMessageAsync(notification.Payload, cancellationToken);
+                                await api.MarkNotificationSentAsync(notification.Id, initialMessageId, cancellationToken);
+                            }
+                            else if (notification.Action == "delete")
                             {
                                 var channel = await GetNotificationChannelAsync(notification.NotificationType, notification.Payload);
                                 if (channel is null)
@@ -142,6 +150,49 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
             try { await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
         }
+    }
+
+    private async Task<ulong> UpdateForumInitialMessageAsync(string payload, CancellationToken cancellationToken)
+    {
+        var discord = client ?? throw new InvalidOperationException("The Discord client is unavailable.");
+        var sectionId = JsonSerializer.Deserialize<Guid>(payload);
+        var sections = await api.GetForumSectionsAsync(cancellationToken)
+            ?? throw new InvalidOperationException("Could not load forum sections from the DKP API.");
+        var section = sections.FirstOrDefault(section => section.Id == sectionId);
+        if (section is not { ForumChannelId: ulong forumId, ThreadId: ulong threadId, InitialMessageId: ulong messageId } ||
+            !ulong.TryParse(section.GuildId, out var guildId) || guildId != settings.GuildId)
+        {
+            throw new InvalidOperationException($"No initial post is registered for Discord forum section {sectionId} in this guild.");
+        }
+
+        var options = new RequestOptions { CancelToken = cancellationToken };
+        if (await discord.Rest.GetChannelAsync(threadId, options) is not RestThreadChannel thread ||
+            thread.GuildId != guildId || thread.ParentChannelId != forumId)
+        {
+            throw new InvalidOperationException($"Discord thread {threadId} is unavailable in the registered forum for {section.SectionKey}.");
+        }
+
+        if (await thread.GetMessageAsync(messageId, options) is not IUserMessage starter)
+            throw new InvalidOperationException($"Initial Discord message {messageId} was not found in thread {threadId}.");
+
+        if (starter.Content == section.InitialMessageContent) return messageId;
+        if (discord.CurrentUser is { } bot && starter.Author.Id != bot.Id)
+            throw new InvalidOperationException($"The current bot did not author initial Discord message {messageId}.");
+
+        if (thread.IsArchived)
+        {
+            if (thread.IsLocked)
+                throw new InvalidOperationException($"Discord thread {threadId} is locked and archived. Unlock and reopen it to update the initial post.");
+
+            await thread.ModifyAsync(properties => properties.Archived = false, options);
+        }
+
+        await starter.ModifyAsync(properties =>
+        {
+            properties.Content = section.InitialMessageContent;
+            properties.AllowedMentions = AllowedMentions.None;
+        }, options);
+        return messageId;
     }
 
     private async Task ForumProvisionLoopAsync(CancellationToken cancellationToken)
