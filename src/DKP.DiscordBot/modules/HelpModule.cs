@@ -11,7 +11,7 @@ public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
         The bot gives guild members access to common DKP features directly in Discord. You can manage characters, view DKP, request repeatable DKP and achievements, claim Bulletin Board items, buy shop items and view your purchases.
 
         **Getting started**
-        1. Open <https://wowforever.coffeecottage.dk/> and log in with Discord, or run `/account create`.
+        1. Open <https://wowforever.blasterinos.dk/> and log in with Discord, or run `/account create`.
         2. Create your characters with `/characters create`.
         3. Choose your main with `/characters main`.
 
@@ -44,7 +44,7 @@ public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
 
         You can use `/dkp balance` to see your current DKP balance. Slash commands work in all Discord chats where the bot has access.
 
-        For questions, write in **DKP Bot Help** or contact <@333676904768864268>. The website is available at <https://wowforever.coffeecottage.dk/>.
+        For questions, write in **DKP Bot Help** or contact <@333676904768864268>. The website is available at <https://wowforever.blasterinos.dk/>.
         """;
 
     [SlashCommand("help", "Show the DKP Bot help and introduction", runMode: RunMode.Async)]
