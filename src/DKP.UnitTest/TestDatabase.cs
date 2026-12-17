@@ -95,6 +95,14 @@ public sealed class FixedTime : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => new(2026, 10, 6, 12, 0, 0, TimeSpan.Zero);
 }
+public sealed class TestBattleNetRosterStore : IBattleNetRosterStore
+{
+    private readonly Dictionary<string, BattleNetRoster> rosters = [];
+    public bool IsEnabled => true;
+    public BattleNetRoster? Get(string discordId) => rosters.GetValueOrDefault(discordId);
+    public void Set(string discordId, BattleNetRoster roster) => rosters[discordId] = roster;
+}
+
 public sealed class TestRig
 {
     public TestRig(TestDbFactory factory, string? id)
@@ -109,7 +117,7 @@ public sealed class TestRig
         Shop = new(Context, new ShopRepository(Session), new ShopPurchaseLimitRepository(Session), new AchievementRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
         Presets = new(Context, new PresetRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
         AwardRequests = new(Context, new DkpAwardRequestRepository(Session), new PresetRepository(Session), new AchievementRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
-        Characters = new(Context, new CharacterRepository(Session));
+        Characters = new(Context, new CharacterRepository(Session), new TestBattleNetRosterStore(), TimeProvider.System);
         Roles = new(Context, Users, new BootstrapPolicy());
         Blocks = new(Context, Users, new BootstrapPolicy(), new FixedTime());
         Provisioning = new(Users, new BootstrapPolicy(), new FixedTime(), Session);

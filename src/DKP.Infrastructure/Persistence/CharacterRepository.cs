@@ -20,6 +20,14 @@ public sealed class CharacterRepository(CommandUnitOfWork session) : ICharacterR
 
 	public void Remove(Character character) => session.Db.Characters.Remove(character);
 
+	public async Task DeleteExpiredImportsAsync(DateTime utcNow, CancellationToken cancellationToken, Guid? userId = null)
+	{
+		var cutoff = utcNow.AddDays(-Character.BattleNetRetentionDays);
+		var expired = session.Db.Characters.IgnoreQueryFilters().Where(x => x.BattleNetVerifiedAtUtc <= cutoff);
+		if (userId.HasValue) expired = expired.Where(x => x.UserId == userId.Value);
+		await expired.ExecuteDeleteAsync(cancellationToken);
+	}
+
 	public Task SaveChangesAsync(CancellationToken cancellationToken = default)
 		=> session.Db.SaveChangesAsync(cancellationToken);
 }

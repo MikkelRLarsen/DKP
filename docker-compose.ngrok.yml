@@ -65,7 +65,10 @@ services:
       Discord__ClientId: ${DISCORD_CLIENT_ID:?Set DISCORD_CLIENT_ID in .env}
       Discord__ClientSecret: ${DISCORD_CLIENT_SECRET:?Set DISCORD_CLIENT_SECRET in .env}
       Discord__GuildId: ${DISCORD_GUILD_ID:?Set DISCORD_GUILD_ID in .env}
-      Discord__RedirectUri: ${DISCORD_REDIRECT_URI:-https://wowforever.coffecottage.dk/signin-discord}
+      BattleNet__ClientId: ${BATTLENET_CLIENT_ID:-}
+      BattleNet__ClientSecret: ${BATTLENET_CLIENT_SECRET:-}
+      BattleNet__Region: ${BATTLENET_REGION:-eu}
+      Discord__RedirectUri: ${DISCORD_REDIRECT_URI:-https://wowforever.blasterinos.dk/signin-discord}
       Discord__OfficerUserIds__0: ${DISCORD_OFFICER_USER_IDS__0:-}
       DkpBot__ApiSecret: ${DKP_BOT_API_SECRET:?Set DKP_BOT_API_SECRET in .env}
     expose:
@@ -85,6 +88,7 @@ services:
       DISCORD_APPLICATION_ID: ${DISCORD_APPLICATION_ID:?Set DISCORD_APPLICATION_ID in .env}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:?Set DISCORD_GUILD_ID in .env}
       DKP_BOT_API_URL: http://dkp:8080
+      DKP_PUBLIC_URL: ${DKP_PUBLIC_URL:-${NGROK_URL:-https://wowforever.blasterinos.dk}}
       DKP_BOT_API_SECRET: ${DKP_BOT_API_SECRET:?Set DKP_BOT_API_SECRET in .env}
       DISCORD_OFFICER_CHANNEL_ID: ${DISCORD_OFFICER_CHANNEL_ID:-}
       DISCORD_MEDLEM_CHANNEL_ID: ${DISCORD_MEDLEM_CHANNEL_ID:-}

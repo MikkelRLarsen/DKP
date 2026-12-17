@@ -20,7 +20,7 @@ public sealed class BotCharacterQueries(IDbContextFactory<DkpDbContext> factory)
             .ThenBy(x => x.LastName)
             .ThenBy(x => x.FirstName)
             .ThenBy(x => x.Id)
-            .Select(x => new CharacterDto(x.Id, x.FirstName, x.LastName, x.IsMain))
+            .Select(x => new CharacterDto(x.Id, x.FirstName, x.LastName, x.IsMain, x.BattleNetCharacterId.HasValue))
             .ToArrayAsync(cancellationToken);
     }
 }

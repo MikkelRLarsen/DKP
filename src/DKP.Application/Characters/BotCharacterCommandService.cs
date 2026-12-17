@@ -15,6 +15,7 @@ public sealed class BotCharacterCommandService(
         {
             var actor = await ActiveUserAsync(discordId, ct);
             CharacterRules.Validate(input);
+            await characters.DeleteExpiredImportsAsync(DateTime.UtcNow, ct, actor.Id);
             var character = new Character(actor.Id, input.FirstName.Trim(), input.LastName.Trim());
             await characters.AddAsync(character, ct);
             return ToDto(character);
@@ -25,6 +26,7 @@ public sealed class BotCharacterCommandService(
         {
             var actor = await ActiveUserAsync(discordId, ct);
             CharacterRules.Validate(input);
+            await characters.DeleteExpiredImportsAsync(DateTime.UtcNow, ct, actor.Id);
             var character = await characters.FindForUserAsync(characterId, actor.Id, ct);
             if (character is null) return null;
             character.Update(input.FirstName.Trim(), input.LastName.Trim());
@@ -45,6 +47,7 @@ public sealed class BotCharacterCommandService(
         => unitOfWork.ExecuteAsync([], async () =>
         {
             var actor = await ActiveUserAsync(discordId, ct);
+            await characters.DeleteExpiredImportsAsync(DateTime.UtcNow, ct, actor.Id);
             var owned = await characters.FindAllForUserAsync(actor.Id, ct);
             var selected = owned.SingleOrDefault(x => x.Id == characterId);
             if (selected is null) return false;

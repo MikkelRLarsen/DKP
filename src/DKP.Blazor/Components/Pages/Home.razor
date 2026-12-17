@@ -95,7 +95,14 @@ else
                                     {
                                         <RadzenButton Text="Set as main" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light" Click="@(() => SetMainAsync(character))" Disabled="@saving" />
                                     }
-                                    <RadzenButton Icon="edit" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light" Click="@(() => BeginEdit(character))" Disabled="@saving" />
+                                    @if (character.IsBattleNetImported)
+                                    {
+                                        <RadzenBadge Text="Battle.net" BadgeStyle="BadgeStyle.Info" />
+                                    }
+                                    else
+                                    {
+                                        <RadzenButton Icon="edit" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Light" Click="@(() => BeginEdit(character))" Disabled="@saving" />
+                                    }
                                     <RadzenButton Icon="delete" Size="ButtonSize.Small" ButtonStyle="ButtonStyle.Danger" Click="@(() => DeleteAsync(character))" Disabled="@saving" />
                                 </RadzenStack>
                             </Template>
@@ -106,7 +113,14 @@ else
         </RadzenCard>
 
         <RadzenCard>
-            <RadzenText Text="@(editingId is null ? "Add character" : "Edit character")" TextStyle="TextStyle.H5" />
+            <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.SpaceBetween" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                <RadzenText Text="@(editingId is null ? "Add character" : "Edit character")" TextStyle="TextStyle.H5" />
+                @if (CharacterCommands.IsBattleNetImportEnabled)
+                {
+                    <RadzenLink Path="/characters/import"
+                                Text="@(dashboard.Characters.Any(x => x.IsBattleNetImported) ? "Check for new Battle.net characters" : "Import from Battle.net")" />
+                }
+            </RadzenStack>
             <RadzenTemplateForm TItem="CharacterForm" Data="@form" Submit="@SaveAsync" Style="margin-top: 1rem;">
                 <RadzenRow Gap="1rem">
                     <RadzenColumn Size="12" SizeMD="5">

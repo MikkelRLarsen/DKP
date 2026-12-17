@@ -44,3 +44,21 @@ Sæt `NGROK_URL` og `NGROK_AUTHTOKEN` i `.env`. Ngrok peger på DKP-containerens
 Tilføj derefter følgende Discord redirect URI for den valgte ngrok-host:
 
 `https://<din-ngrok-host>/signin-discord`
+
+## WoW Forever character import
+
+Create a Battle.net Developer Portal client and register
+`https://wowforever.blasterinos.dk/signin-battlenet-import`. For local HTTPS or ngrok, register the
+same path on the exact origin you open in the browser.
+
+Set `BATTLENET_CLIENT_ID` and `BATTLENET_CLIENT_SECRET` in the Compose `.env`. The game region
+defaults to `eu` and can be set with `BATTLENET_REGION`. Outside Compose, set
+`BattleNet:ClientId` and `BattleNet:ClientSecret` in Blazor User Secrets.
+
+Start from **Import from Battle.net** on the dashboard or `/characters import` in Discord.
+To find newly created characters, choose **Check for new characters** and authorize Battle.net again.
+Set `DKP_PUBLIC_URL` if Discord should link to a different public HTTPS origin.
+
+The private preview expires after 15 minutes. DKP revalidates imported character data with Blizzard.
+If an imported character cannot be revalidated within 30 days, it expires from the character list.
+DKP balances and history are tied to the member account.

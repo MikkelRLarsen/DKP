@@ -82,7 +82,8 @@ public static class DependencyInjection
 		services.AddScoped<IPlayerDetailsQueries, PlayerDetailsQueries>();
 		services.AddScoped<IOfficerIdentityPolicy, OfficerIdentityPolicy>();
 		services.AddScoped<IUserProvisioningService, UserProvisioningService>();
-		services.AddScoped<ICharacterCommands, CharacterCommandService>();
+		services.AddScoped<CharacterCommandService>();
+		services.AddScoped<ICharacterCommands>(provider => provider.GetRequiredService<CharacterCommandService>());
 		services.AddScoped<IBotCharacterCommands, BotCharacterCommandService>();
 		services.AddScoped<IBotShopQueries, BotShopQueries>();
 		services.AddScoped<IBotShopCommands, BotShopCommandService>();
@@ -256,6 +257,7 @@ public static class DependencyInjection
 			};
 		});
 
+		services.AddBattleNetImport(configuration);
 		return services;
 	}
 
