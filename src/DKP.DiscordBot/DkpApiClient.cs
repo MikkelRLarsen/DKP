@@ -279,7 +279,7 @@ public sealed record BotDkpSourceDto(Guid PresetId, string Name, int Amount, str
 public sealed record BotDkpRequestInput(Guid PresetId, int Quantity, IReadOnlyList<string>? TargetDiscordIds, string? Comment);
 public sealed record ReviewInput(string? Comment);
 public sealed record CharacterInputDto(string FirstName, string LastName);
-public sealed record BotCharacterDto(Guid Id, string FirstName, string LastName, bool IsMain);
+public sealed record BotCharacterDto(Guid Id, string FirstName, string LastName, bool IsMain, bool IsBattleNetImported = false);
 public sealed record ShopPurchaseInput(Guid ShopItemId, int Quantity);
 public sealed record BotShopItemDto(Guid Id, string Key, string Name, string Description, int Price, int MaxPerUser, bool IsActive, IReadOnlyList<BotShopRequirementDto>? AchievementRequirements);
 public sealed record BotBulletinItemDto(Guid Id, string Title, string Description, int DkpAmount, int RemainingQuantity, bool UniquePerUser, DateTime? DeadlineUtc);

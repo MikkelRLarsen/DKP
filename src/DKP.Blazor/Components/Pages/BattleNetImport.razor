@@ -1,0 +1,149 @@
+@page "/characters/import"
+@attribute [Authorize]
+@using DKP.Facade.Commands
+@using DKP.Facade.Contracts
+@inject ICharacterCommands Characters
+@inject ILogger<BattleNetImport> Logger
+
+<PageTitle>Import WoW Forever characters</PageTitle>
+
+<RadzenStack Gap="1rem">
+    <h1>Import WoW Forever characters</h1>
+    <RadzenLink Path="/" Text="Back to dashboard" />
+    @if (!Characters.IsBattleNetImportEnabled)
+    {
+        <p>Battle.net character import is currently unavailable.</p>
+    }
+    else
+    {
+        @if (error is not null)
+        {
+            <p role="alert">@error</p>
+        }
+        @if (notice is not null)
+        {
+            <p role="status">@notice</p>
+        }
+        <form method="post" action="/characters/import/connect">
+            <AntiforgeryToken />
+            <RadzenButton Text="@(preview is null ? "Connect Battle.net" : "Check for new characters")"
+                          ButtonType="ButtonType.Submit" Disabled="@saving" />
+        </form>
+
+        @if (preview is { Characters.Count: 0 })
+        {
+            <p>Battle.net returned no WoW Forever characters for this account and region.</p>
+        }
+        else if (preview is not null)
+        {
+            <RadzenCard>
+                <fieldset disabled="@saving">
+                    <legend>Characters to import</legend>
+                    <RadzenStack Gap="0.5rem">
+                        @foreach (var character in preview.Characters)
+                        {
+                            <label @key="character.Id">
+                                <input type="checkbox" checked="@selected.Contains(character.Id)" disabled="@character.AlreadyRegistered"
+                                       @onchange="args => SelectCharacter(character.Id, args.Value is true)" />
+                                @character.FirstName @character.LastName
+                                @if (character.AlreadyRegistered)
+                                {
+                                    <span> (Already registered)</span>
+                                }
+                            </label>
+                        }
+                    </RadzenStack>
+                </fieldset>
+                @if (preview.Characters.Any(x => !x.AlreadyRegistered))
+                {
+                    <RadzenStack Gap="0.5rem" Style="margin-top: 1rem" AlignItems="AlignItems.Start">
+                        <label for="import-main">Set main character</label>
+                        <select id="import-main" @bind="mainCharacterId" disabled="@(selected.Count == 0 || saving)">
+                            <option value="">@(preview.HasMain ? "Keep current main" : "Choose later")</option>
+                            @foreach (var character in preview.Characters.Where(x => selected.Contains(x.Id)))
+                            {
+                                <option value="@character.Id">@character.FirstName @character.LastName</option>
+                            }
+                        </select>
+                        <RadzenButton Text="Import selected characters" Click="ImportAsync" IsBusy="@saving"
+                                      Disabled="@(selected.Count == 0 || saving)" />
+                    </RadzenStack>
+                }
+                else
+                {
+                    <p>There are no new characters to import.</p>
+                }
+            </RadzenCard>
+        }
+    }
+</RadzenStack>
+
+@code {
+    [SupplyParameterFromQuery] public bool Failed { get; set; }
+
+    private readonly HashSet<long> selected = [];
+    private CharacterImportPreview? preview;
+    private long? mainCharacterId;
+    private bool saving;
+    private string? notice;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Characters.IsBattleNetImportEnabled) return;
+        if (Failed)
+            error = "Battle.net authorization or character loading did not complete. Connect again to retry.";
+        else
+            await LoadPreviewAsync();
+    }
+
+    private void SelectCharacter(long id, bool isSelected)
+    {
+        if (isSelected) selected.Add(id);
+        else
+        {
+            selected.Remove(id);
+            if (mainCharacterId == id) mainCharacterId = null;
+        }
+    }
+
+    private async Task ImportAsync()
+    {
+        if (saving || selected.Count == 0 || preview is null) return;
+        saving = true;
+        error = null;
+        notice = null;
+        try
+        {
+            var imported = await Characters.ImportAsync(preview.RosterId, selected.ToArray(), mainCharacterId);
+            notice = imported == 1 ? "Imported 1 character." : $"Imported {imported} characters.";
+        }
+        catch (InvalidOperationException exception)
+        {
+            error = exception.Message;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Unable to import the selected characters.");
+            error = "Unable to import the selected characters. Please try again.";
+        }
+        finally
+        {
+            selected.Clear();
+            mainCharacterId = null;
+            await LoadPreviewAsync();
+            saving = false;
+        }
+    }
+
+    private async Task LoadPreviewAsync()
+    {
+        try { preview = await Characters.GetImportPreviewAsync(); }
+        catch (Exception exception)
+        {
+            preview = null;
+            Logger.LogWarning(exception, "Unable to load the Battle.net character preview.");
+            error ??= "Unable to load your character list. Connect again to retry.";
+        }
+    }
+}

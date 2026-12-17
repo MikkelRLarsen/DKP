@@ -51,6 +51,10 @@ public sealed class DkpDbContext(DbContextOptions<DkpDbContext> options) : DbCon
             e.Property(x => x.LastName).HasMaxLength(64);
             e.HasIndex(x => new { x.UserId, x.FirstName, x.LastName }).IsUnique();
             e.HasIndex(x => new { x.UserId, x.IsMain }).IsUnique().HasFilter("\"IsMain\" = TRUE");
+            e.Property(x => x.BattleNetRegion).HasMaxLength(2);
+            e.HasIndex(x => x.BattleNetVerifiedAtUtc).HasFilter("\"BattleNetVerifiedAtUtc\" IS NOT NULL");
+            e.HasQueryFilter(x => x.BattleNetVerifiedAtUtc == null ||
+                x.BattleNetVerifiedAtUtc > DateTime.UtcNow.AddDays(-Character.BattleNetRetentionDays));
         });
         model.Entity<ShopItem>(e =>
         {

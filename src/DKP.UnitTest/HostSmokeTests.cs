@@ -1,16 +1,20 @@
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
 using DKP.Blazor;
 using DKP.Facade.Commands;
 using DKP.Facade.Contracts;
 using DKP.Facade.Queries;
+using DKP.Infrastructure.BattleNet;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -22,6 +26,53 @@ namespace DKP.UnitTest;
 
 public sealed class HostSmokeTests : DatabaseTest
 {
+    [Theory]
+    [InlineData("member", "/characters/import")]
+    [InlineData("other", "/characters/import?failed=true")]
+    public async Task BattleNet_callback_shows_only_forever_characters_to_the_member_who_started_import(string callbackUser, string path)
+    {
+        await As("member").Characters.CreateAsync(new("Aria", "Vale"));
+        await using var host = new SmokeHost(ConnectionString, battleNet: true);
+        using var client = host.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("X-Test-User", "member");
+        using var invalid = await client.PostAsync("/characters/import/connect", new FormUrlEncodedContent([]));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var form = await client.GetStringAsync("/characters/import");
+        var csrf = Regex.Match(form, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        Assert.NotEmpty(csrf);
+        using var start = await client.PostAsync("/characters/import/connect",
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = WebUtility.HtmlDecode(csrf) }));
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        Assert.Equal("oauth.battle.net", start.Headers.Location?.Host);
+        var authorization = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
+        Assert.Equal("wow.profile", authorization["scope"].ToString());
+        Assert.Equal("https://localhost/signin-battlenet-import", authorization["redirect_uri"].ToString());
+
+        client.DefaultRequestHeaders.Remove("X-Test-User");
+        client.DefaultRequestHeaders.Add("X-Test-User", callbackUser);
+        using var callback = await client.GetAsync(QueryHelpers.AddQueryString("/signin-battlenet-import", new Dictionary<string, string?>
+        {
+            ["code"] = "test-code",
+            ["state"] = authorization["state"].ToString()
+        }));
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        Assert.Equal(path, callback.Headers.Location?.OriginalString);
+
+        var preview = await client.GetStringAsync(path);
+        if (callbackUser == "member")
+        {
+            Assert.Contains("Wren Storm", preview);
+            Assert.Contains("Already registered", preview);
+            Assert.DoesNotContain("Retail Alt", preview);
+        }
+        else
+        {
+            Assert.Contains("Connect again to retry", preview);
+            Assert.DoesNotContain("Wren Storm", preview);
+        }
+    }
+
     [Fact]
     public async Task Real_host_renders_member_and_officer_pages_with_fake_authentication()
     {
@@ -106,7 +157,7 @@ public sealed class HostSmokeTests : DatabaseTest
         Assert.Null(blocked.Principal);
     }
 
-    private sealed class SmokeHost(string connection) : WebApplicationFactory<Program>
+    private sealed class SmokeHost(string connection, bool battleNet = false) : WebApplicationFactory<Program>
     {
         protected override IHost CreateHost(IHostBuilder builder)
         {
@@ -116,6 +167,8 @@ public sealed class HostSmokeTests : DatabaseTest
                 ["Discord:ClientId"] = "test-client",
                 ["Discord:ClientSecret"] = "test-secret-not-a-credential",
                 ["Discord:GuildId"] = "1505886353131311136",
+                ["BattleNet:ClientId"] = battleNet ? "test-bnet-client" : null,
+                ["BattleNet:ClientSecret"] = battleNet ? "test-bnet-secret" : null,
                 ["DkpBot:ApiSecret"] = "test-bot-secret"
             }));
             return base.CreateHost(builder);
@@ -132,8 +185,38 @@ public sealed class HostSmokeTests : DatabaseTest
                     options.DefaultChallengeScheme = "Test";
                     options.DefaultForbidScheme = "Test";
                 }).AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("Test", _ => { });
+                if (battleNet)
+                {
+                    services.Configure<OAuthOptions>("BattleNetImport", options => options.BackchannelHttpHandler = new BattleNetStub());
+                    services.AddHttpClient<BattleNetClient>().ConfigurePrimaryHttpMessageHandler(() => new BattleNetStub());
+                }
             });
             builder.ConfigureLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
+        }
+    }
+
+    private sealed class BattleNetStub : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri!.Host == "oauth.battle.net")
+            {
+                Assert.Equal("Basic", request.Headers.Authorization?.Scheme);
+                Assert.Contains("code=test-code", await request.Content!.ReadAsStringAsync(ct));
+                return new(HttpStatusCode.OK) { Content = new StringContent("""{"access_token":"test-profile-token","token_type":"bearer"}""") };
+            }
+            Assert.Equal("https://eu.api.blizzard.com/profile/user/wow?namespace=profile-forever-eu&locale=en_US", request.RequestUri.AbsoluteUri);
+            Assert.Equal("test-profile-token", request.Headers.Authorization?.Parameter);
+            return new(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"wow_accounts":[
+                        {"characters":[{"id":42,"name":"Wren","surname":"Storm","level":4},
+                         {"id":99,"name":"Retail","surname":"Alt","character":{"href":"https://eu.api.blizzard.com/profile/wow/character/realm/retail?namespace=profile-eu"}}]},
+                        {"characters":[{"id":41,"name":"ARIA","surname":"Vale"}]}
+                    ]}
+                    """)
+            };
         }
     }
 

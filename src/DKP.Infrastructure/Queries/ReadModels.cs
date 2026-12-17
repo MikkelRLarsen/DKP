@@ -12,7 +12,7 @@ internal static class ReadModels
         if (userId is Guid id) query = query.Where(x => x.UserId == id);
         return LedgerReplayState.Replay(await query.ToArrayAsync(ct));
     }
-    public static IQueryable<CharacterDto> Characters(DkpDbContext db, Guid id) => db.Characters.Where(x => x.UserId == id).OrderByDescending(x => x.IsMain).ThenBy(x => x.LastName).ThenBy(x => x.FirstName).ThenBy(x => x.Id).Select(x => new CharacterDto(x.Id, x.FirstName, x.LastName, x.IsMain));
+    public static IQueryable<CharacterDto> Characters(DkpDbContext db, Guid id) => db.Characters.Where(x => x.UserId == id).OrderByDescending(x => x.IsMain).ThenBy(x => x.LastName).ThenBy(x => x.FirstName).ThenBy(x => x.Id).Select(x => new CharacterDto(x.Id, x.FirstName, x.LastName, x.IsMain, x.BattleNetCharacterId.HasValue));
     public static IQueryable<UserSummary> Users(DkpDbContext db) => db.Users.OrderBy(x => x.DiscordName).ThenBy(x => x.Id).Select(x => new UserSummary(x.Id, x.DiscordId, x.DiscordName, x.AvatarUrl, Role(x.Role), x.Characters.Where(c => c.IsMain).Select(c => c.FirstName + " " + c.LastName).FirstOrDefault(), x.IsBlocked, x.BlockedAtUtc, x.BlockReason));
     public static async Task<IReadOnlyList<ShopItemDto>> ItemsAsync(DkpDbContext db, bool activeOnly, CancellationToken ct)
     {

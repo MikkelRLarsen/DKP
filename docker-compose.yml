@@ -36,7 +36,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=dkp-network"
-      - "traefik.http.routers.dkp-pgadmin.rule=Host(`${PGADMIN_HOST:-pgadmin.coffecottage.dk}`)"
+      - "traefik.http.routers.dkp-pgadmin.rule=Host(`${PGADMIN_HOST:-pgadmin.blasterinos.dk}`)"
       - "traefik.http.routers.dkp-pgadmin.entrypoints=websecure"
       - "traefik.http.routers.dkp-pgadmin.tls.certresolver=letsencrypt"
       - "traefik.http.services.dkp-pgadmin.loadbalancer.server.port=80"
@@ -56,9 +56,12 @@ services:
       Discord__ClientId: ${DISCORD_CLIENT_ID:?Set DISCORD_CLIENT_ID in .env}
       Discord__ClientSecret: ${DISCORD_CLIENT_SECRET:?Set DISCORD_CLIENT_SECRET in .env}
       Discord__GuildId: ${DISCORD_GUILD_ID:?Set DISCORD_GUILD_ID in .env}
+      BattleNet__ClientId: ${BATTLENET_CLIENT_ID:-}
+      BattleNet__ClientSecret: ${BATTLENET_CLIENT_SECRET:-}
+      BattleNet__Region: ${BATTLENET_REGION:-eu}
       Discord__OfficerUserIds__0: ${DISCORD_OFFICER_USER_IDS__0:-}
       Discord__OfficerUserIds__1: ${DISCORD_OFFICER_USER_IDS__1:-}
-      Discord__RedirectUri: ${DISCORD_REDIRECT_URI:-https://wowforever.coffecottage.dk/signin-discord}
+      Discord__RedirectUri: ${DISCORD_REDIRECT_URI:-https://wowforever.blasterinos.dk/signin-discord}
 
       DkpBot__ApiSecret: ${DKP_BOT_API_SECRET:?Set DKP_BOT_API_SECRET in .env}
 
@@ -67,7 +70,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=dkp-network"
-      - "traefik.http.routers.dkp.rule=Host(`${DKP_HOST:-wowforever.coffecottage.dk}`)"
+      - "traefik.http.routers.dkp.rule=Host(`${DKP_HOST:-wowforever.blasterinos.dk}`)"
       - "traefik.http.routers.dkp.entrypoints=websecure"
       - "traefik.http.routers.dkp.tls.certresolver=letsencrypt"
       - "traefik.http.services.dkp.loadbalancer.server.port=8080"
@@ -87,6 +90,7 @@ services:
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:?Set DISCORD_GUILD_ID in .env}
 
       DKP_BOT_API_URL: http://dkp:8080
+      DKP_PUBLIC_URL: ${DKP_PUBLIC_URL:-https://wowforever.blasterinos.dk}
       DKP_BOT_API_SECRET: ${DKP_BOT_API_SECRET:?Set DKP_BOT_API_SECRET in .env}
 
       DISCORD_OFFICER_CHANNEL_ID: ${DISCORD_OFFICER_CHANNEL_ID:-}

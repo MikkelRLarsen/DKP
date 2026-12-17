@@ -1,6 +1,7 @@
 using DKP.Blazor.Components;
 using DKP.Api;
 using DKP.InversionOfControl;
+using DKP.InversionOfControl.Authentication;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -56,6 +57,7 @@ namespace DKP.Blazor
 				return Results.Redirect("/");
 			});
 			app.MapControllers();
+			app.MapBattleNetImport();
 
 			app.MapStaticAssets();
 			app.MapRazorComponents<App>()

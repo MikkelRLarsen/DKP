@@ -18,6 +18,7 @@ public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
         **Characters**
         `/characters list` – See your characters.
         `/characters create` – Create a character.
+        `/characters import` – Import your WoW Forever characters from Battle.net.
         `/characters edit` – Edit one of your characters.
         `/characters main` – Choose your main character.
         `/characters delete` – Delete one of your characters.

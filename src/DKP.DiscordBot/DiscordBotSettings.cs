@@ -15,6 +15,8 @@ public sealed record DiscordBotSettings(
     ulong? DkpSourcesThreadId,
     ulong? ShopThreadId)
 {
+    public Uri CharacterImportUrl { get; private init; } = new("https://wowforever.blasterinos.dk/characters/import");
+
     public static DiscordBotSettings FromConfiguration(IConfiguration configuration)
     {
         var token = Required(configuration, "DISCORD_BOT_TOKEN");
@@ -23,6 +25,11 @@ public sealed record DiscordBotSettings(
         var apiUrl = Required(configuration, "DKP_BOT_API_URL");
         var apiSecret = Required(configuration, "DKP_BOT_API_SECRET");
         if (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var baseUrl)) throw new InvalidOperationException("DKP_BOT_API_URL must be a valid absolute URL.");
+        var publicUrl = configuration["DKP_PUBLIC_URL"];
+        if (string.IsNullOrWhiteSpace(publicUrl)) publicUrl = "https://wowforever.blasterinos.dk";
+        if (!Uri.TryCreate(publicUrl, UriKind.Absolute, out var website) || website.Scheme != Uri.UriSchemeHttps ||
+            website.UserInfo.Length != 0 || website.PathAndQuery != "/" || website.Fragment.Length != 0)
+            throw new InvalidOperationException("DKP_PUBLIC_URL must be an HTTPS website origin.");
         var notificationChannel = configuration["DISCORD_OFFICER_CHANNEL_ID"];
         ulong? channelId = string.IsNullOrWhiteSpace(notificationChannel) ? null : ParseSnowflakeValue(notificationChannel, "DISCORD_OFFICER_CHANNEL_ID");
         var memberNotificationChannel = configuration["DISCORD_MEDLEM_CHANNEL_ID"];
@@ -41,7 +48,10 @@ public sealed record DiscordBotSettings(
             throw new InvalidOperationException("Forum member notifications require DISCORD_MEMBER_FORUM_CHANNEL_ID (or the legacy section thread IDs).");
 
         return new(token, applicationId, guildId, baseUrl, apiSecret, channelId, memberChannelId, memberNotificationMode, memberForumChannelId,
-            bulletinThreadId, achievementsThreadId, dkpSourcesThreadId, shopThreadId);
+            bulletinThreadId, achievementsThreadId, dkpSourcesThreadId, shopThreadId)
+        {
+            CharacterImportUrl = new Uri(website, "/characters/import")
+        };
     }
 
     private static string Required(IConfiguration configuration, string key) => !string.IsNullOrWhiteSpace(configuration[key]) ? configuration[key]! : throw new InvalidOperationException($"Missing required Discord bot configuration: {key}.");

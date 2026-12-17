@@ -4,7 +4,7 @@ using Discord.WebSocket;
 namespace DKP.DiscordBot.modules;
 
 [Group("characters", "Manage your DKP characters")]
-public sealed class CharactersModule(DkpApiClient api) : InteractionModuleBase<SocketInteractionContext>
+public sealed class CharactersModule(DkpApiClient api, DiscordBotSettings settings) : InteractionModuleBase<SocketInteractionContext>
 {
     [SlashCommand("list", "List your characters", runMode: RunMode.Async)]
     public async Task ListAsync()
@@ -25,6 +25,15 @@ public sealed class CharactersModule(DkpApiClient api) : InteractionModuleBase<S
 
     [SlashCommand("create", "Create a character", runMode: RunMode.Async)]
     public Task CreateAsync() => RespondWithModalAsync<CharacterModal>("characters-create");
+
+    [SlashCommand("import", "Import your WoW Forever characters from Battle.net", runMode: RunMode.Async)]
+    public Task ImportAsync()
+    {
+        var link = new Discord.ComponentBuilder()
+            .WithButton("Import characters", style: Discord.ButtonStyle.Link, url: settings.CharacterImportUrl.AbsoluteUri)
+            .Build();
+        return RespondAsync("Open DKP to choose which WoW Forever characters to import.", components: link, ephemeral: true);
+    }
 
     [ModalInteraction("characters-create", true)]
     public async Task CreateModalAsync(CharacterModal modal)
@@ -50,6 +59,11 @@ public sealed class CharactersModule(DkpApiClient api) : InteractionModuleBase<S
         if (character is null)
         {
             await RespondAsync("That character was not found in your character list.", ephemeral: true);
+            return;
+        }
+        if (character.IsBattleNetImported)
+        {
+            await RespondAsync("Battle.net character names come from the WoW Forever roster.", ephemeral: true);
             return;
         }
 
