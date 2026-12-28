@@ -93,6 +93,8 @@ public sealed class HostSmokeTests : DatabaseTest
             if (path is "/" or "/my-dkp") Assert.Contains("123", html);
             if (path == "/my-dkp" || path == $"/members/{Member.Id}")
             {
+                if (path == "/my-dkp") Assert.Contains("Reset DKP", html);
+                else Assert.DoesNotContain("Reset DKP", html);
                 Assert.Contains("DKP by preset", html);
                 Assert.Contains("Dungeon attendance", html);
                 Assert.Contains("All presets", html);

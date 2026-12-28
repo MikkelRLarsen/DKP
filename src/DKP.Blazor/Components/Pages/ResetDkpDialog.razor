@@ -1,0 +1,29 @@
+@inject DialogService DialogService
+
+<RadzenStack Gap="1rem">
+    <div>
+        You will lose <strong>@Balance DKP</strong>. Your balance will be <strong>0 DKP</strong>.
+        You cannot undo this reset.
+    </div>
+    <RadzenText Text="Your purchases, achievements, transaction history and preset usage will stay unchanged." />
+    <RadzenStack Gap=".4rem">
+        <label for="reset-confirmation">Type <strong>reset</strong> to confirm.</label>
+        <RadzenTextBox id="reset-confirmation" @bind-Value="confirmation" Immediate="true"
+                       autocomplete="off" autocapitalize="off" spellcheck="false" Style="width: 100%;" />
+    </RadzenStack>
+    <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap=".75rem">
+        <RadzenButton Text="Cancel" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(null))" />
+        <RadzenButton Text="Reset DKP" ButtonStyle="ButtonStyle.Danger" Disabled="@(!CanReset)" Click="Confirm" />
+    </RadzenStack>
+</RadzenStack>
+
+@code {
+    [Parameter, EditorRequired] public int Balance { get; set; }
+    private string confirmation = string.Empty;
+    private bool CanReset => Balance > 0 && confirmation == "reset";
+
+    private void Confirm()
+    {
+        if (CanReset) DialogService.Close(confirmation);
+    }
+}

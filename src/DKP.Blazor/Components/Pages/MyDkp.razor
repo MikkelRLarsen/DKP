@@ -1,8 +1,11 @@
 @page "/my-dkp"
 @attribute [Authorize]
+@using DKP.Facade.Commands
 @using DKP.Facade.Contracts
 @using DKP.Facade.Queries
 @inject IDkpQueries DkpQueries
+@inject IDkpTransactionCommands DkpCommands
+@inject DialogService DialogService
 @inject NotificationService NotificationService
 
 <PageTitle>My DKP</PageTitle>
@@ -29,6 +32,9 @@ else
         <RadzenCard Style="max-width: 20rem;">
             <RadzenText Text="Current DKP" TextStyle="TextStyle.Overline" />
             <RadzenText Text="@overview.History.Balance.Amount.ToString("+#;-#;0")" Style="font-size: 2.5rem; font-weight: 700;" />
+            <RadzenButton Text="Reset DKP" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Outlined"
+                          Size="ButtonSize.Small" Style="margin-top: 1rem;" Click="ResetAsync"
+                          Disabled="@(resetting || overview.History.Balance.Amount <= 0)" />
         </RadzenCard>
 
         <DkpHistoryCard Title="Transaction history" History="@overview.History" PresetSummary="@overview.PresetSummary" />
@@ -38,8 +44,11 @@ else
 @code {
     private DkpHistoryOverviewDto? overview;
     private bool loading = true;
+    private bool resetting;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
     {
         try
         {
@@ -47,11 +56,44 @@ else
         }
         catch (Exception)
         {
+            overview = null;
             NotificationService.Notify(NotificationSeverity.Error, "Unable to load DKP", "Please try again later.");
         }
         finally
         {
             loading = false;
+        }
+    }
+
+    private async Task ResetAsync()
+    {
+        if (resetting || overview is null || overview.History.Balance.Amount <= 0) return;
+        var balance = overview.History.Balance.Amount;
+        resetting = true;
+        try
+        {
+            object? result = await DialogService.OpenAsync<ResetDkpDialog>("Reset your DKP?",
+                new Dictionary<string, object> { [nameof(ResetDkpDialog.Balance)] = balance });
+            if (result is not string confirmation) return;
+
+            if (await DkpCommands.TryResetMyBalanceAsync(balance, confirmation))
+                NotificationService.Notify(NotificationSeverity.Success, "DKP reset", $"Removed {balance} DKP from your balance.");
+            else
+                NotificationService.Notify(NotificationSeverity.Warning, "Balance changed", "No DKP was removed. Check your current balance before trying again.");
+
+            await LoadAsync();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Access denied", "Sign in with an active account to reset your DKP.");
+        }
+        catch (Exception)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, "Unable to confirm reset", "Refresh your DKP history before trying again.");
+        }
+        finally
+        {
+            resetting = false;
         }
     }
 }

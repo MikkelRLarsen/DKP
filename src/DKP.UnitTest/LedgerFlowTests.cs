@@ -10,6 +10,52 @@ namespace DKP.UnitTest;
 public sealed class LedgerFlowTests : DatabaseTest
 {
     [Fact]
+    public async Task Member_reset_posts_one_debit_for_self_and_preserves_history_purchases_and_preset_usage()
+    {
+        var member = As("member");
+        var admin = As("officer");
+        await FundAsync(Member.Id, 80);
+        await FundAsync(Other.Id, 30);
+        var preset = await admin.Presets.CreateAsync(new("Dungeon", 5, "Completion", 1));
+        await admin.Presets.ApplyAsync(Member.Id, preset.Id);
+        var purchase = Assert.Single(await member.Shop.PurchaseAsync(new(SoftReserveId, 1)));
+        var queries = new DkpQueries(member.Queries);
+        var before = await queries.GetMyHistoryOverviewAsync();
+
+        var results = await Task.WhenAll(member.Dkp.TryResetMyBalanceAsync(75, "reset"),
+            As("member").Dkp.TryResetMyBalanceAsync(75, "reset"));
+        Assert.Single(results, success => success);
+
+        var after = await queries.GetMyHistoryOverviewAsync();
+        Assert.Equal(0, after.History.Balance.Amount);
+        Assert.Equal(30, await BalanceAsync(Other.Id));
+        Assert.Equal(before.PresetSummary, after.PresetSummary);
+        Assert.Equal(purchase.Id, Assert.Single(await new ShopQueries(member.Queries).GetPurchasesAsync()).Id);
+        Assert.All(before.History.Transactions, entry => Assert.Contains(entry, after.History.Transactions));
+        var debit = Assert.Single(after.History.Transactions.Except(before.History.Transactions));
+        Assert.Equal(-75, debit.Amount);
+        Assert.Equal(Member.DiscordName, debit.CreatedByDiscordName);
+        Assert.Equal("DKP balance reset by member", debit.Reason);
+    }
+
+    [Fact]
+    public async Task Reset_requires_exact_confirmation_and_current_positive_balance()
+    {
+        var member = As("member");
+        Assert.False(await member.Dkp.TryResetMyBalanceAsync(0, "reset"));
+        await As("officer").Dkp.RemoveAsync(new(Member.Id, 10, "Correction"));
+        Assert.False(await member.Dkp.TryResetMyBalanceAsync(-10, "reset"));
+        await FundAsync(Member.Id, 50);
+        foreach (var invalid in new[] { "", "RESET", "reset ", "res" })
+            await Assert.ThrowsAsync<ArgumentException>(() => member.Dkp.TryResetMyBalanceAsync(40, invalid));
+        await FundAsync(Member.Id, 5);
+        Assert.False(await member.Dkp.TryResetMyBalanceAsync(40, "reset"));
+        Assert.Equal(45, await BalanceAsync(Member.Id));
+        await using var db = Factory.CreateDbContext();
+        Assert.Equal(3, await db.DkpEvents.CountAsync());
+    }
+
+    [Fact]
     public async Task Player_summary_counts_awards_by_preset_id_and_sums_the_amounts_actually_posted()
     {
         var admin = As("officer");

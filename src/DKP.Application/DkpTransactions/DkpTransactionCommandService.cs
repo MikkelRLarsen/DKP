@@ -7,6 +7,20 @@ namespace DKP.Application.DkpTransactions;
 
 public sealed class DkpTransactionCommandService(CommandContext context, IEventLedgerRepository ledger, TimeProvider time) : IDkpTransactionCommands
 {
+    public Task<bool> TryResetMyBalanceAsync(int expectedBalance, string confirmation, CancellationToken ct = default)
+        => context.ExecuteAsync([], false, async actor =>
+        {
+            if (confirmation != "reset") throw new ArgumentException("Type reset to confirm.");
+
+            // Read under the ledger lock so a concurrent award or purchase invalidates the confirmation.
+            var balance = (await ledger.GetStateAsync(actor.Id, ct)).Balance;
+            if (balance <= 0 || balance != expectedBalance) return false;
+
+            await ledger.PostAsync(actor.Id, actor.Id, Guid.NewGuid(), time.GetUtcNow().UtcDateTime,
+                new DkpPosted(-balance, "DKP balance reset by member"), ct);
+            return true;
+        }, ct);
+
     public async Task<DkpTransactionDto> AddAsync(CreateDkpTransactionRequest request, CancellationToken ct = default)
         => (await AddManyAsync(new([request.TargetUserId], request.Amount, request.Reason), ct))[0];
     public async Task<DkpTransactionDto> RemoveAsync(CreateDkpTransactionRequest request, CancellationToken ct = default)
