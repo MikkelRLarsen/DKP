@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DKP.Infrastructure.Queries;
 public sealed class DkpQueries(QuerySession session) : IDkpQueries
 {
+    public Task<DkpHistoryOverviewDto> GetMyHistoryOverviewAsync(CancellationToken ct = default)
+        => session.ReadAsync(false, (db, actor) => ReadModels.HistoryOverviewAsync(db, actor.Id, ct), ct);
+
     public Task<DkpHistoryDto?> GetHistoryAsync(CancellationToken ct = default)
         => session.ReadAsync<DkpHistoryDto?>(false, async (db, actor) => await ReadModels.HistoryAsync(db, actor.Id, ct), ct);
     public Task<DkpHistoryDto?> GetPlayerHistoryAsync(Guid userId, CancellationToken ct = default)

@@ -76,7 +76,9 @@ public sealed class HostSmokeTests : DatabaseTest
     [Fact]
     public async Task Real_host_renders_member_and_officer_pages_with_fake_authentication()
     {
-        await FundAsync(Member.Id, 123);
+        await FundAsync(Member.Id, 113);
+        var preset = await As("officer").Presets.CreateAsync(new("Dungeon attendance", 10, "Completed dungeon", null));
+        await As("officer").Presets.ApplyAsync(Member.Id, preset.Id);
         await As("member").Characters.CreateAsync(new("Smoke", "Player"));
         await using var host = new SmokeHost(ConnectionString);
         using var member = host.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
@@ -89,6 +91,13 @@ public sealed class HostSmokeTests : DatabaseTest
             Assert.DoesNotContain("Unable to load", html);
             Assert.DoesNotContain("An unhandled exception", html);
             if (path is "/" or "/my-dkp") Assert.Contains("123", html);
+            if (path == "/my-dkp" || path == $"/members/{Member.Id}")
+            {
+                Assert.Contains("DKP by preset", html);
+                Assert.Contains("Dungeon attendance", html);
+                Assert.Contains("All presets", html);
+                Assert.Contains("All transactions", html);
+            }
         }
         foreach (var path in new[] { "/admin/dkp", "/admin/users", "/admin/shop", "/admin/shop/purchases", "/admin/dkp-presets", "/admin/dkp-requests", "/admin/loot-reserve" })
         {

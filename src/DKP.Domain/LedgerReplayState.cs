@@ -208,9 +208,9 @@ public sealed class LedgerModifierState(Guid userId, LootReserveModifierGranted 
     public void Revoke() => IsRevoked = true;
 }
 
-public sealed record LedgerActivityState(Guid EventId, Guid UserId, Guid ActorUserId, string Action, int Amount, string Reason, string? ItemName, int? Quantity, DateTime CreatedAtUtc)
+public sealed record LedgerActivityState(Guid EventId, Guid UserId, Guid ActorUserId, string Action, int Amount, string Reason, string? ItemName, int? Quantity, DateTime CreatedAtUtc, Guid? PresetId = null)
 {
-    public static LedgerActivityState From(DkpEvent entry, DkpPosted payload) => new(entry.Id, entry.UserId, entry.ActorUserId, payload.PresetId is null ? "manual" : "preset", payload.Amount, payload.Reason, null, null, entry.OccurredAtUtc);
+    public static LedgerActivityState From(DkpEvent entry, DkpPosted payload) => new(entry.Id, entry.UserId, entry.ActorUserId, payload.PresetId is null ? "manual" : "preset", payload.Amount, payload.Reason, null, null, entry.OccurredAtUtc, payload.PresetId);
     public static LedgerActivityState From(DkpEvent entry, PurchasePlaced payload) => new(entry.Id, entry.UserId, entry.ActorUserId, "purchase", payload.Amount, payload.Reason, payload.ItemName, payload.Quantity, entry.OccurredAtUtc);
     public static LedgerActivityState From(DkpEvent entry, PurchaseCancelled payload, LedgerPurchaseState purchase) => new(entry.Id, entry.UserId, entry.ActorUserId, "cancellation", payload.Amount, payload.Reason, purchase.ItemName, purchase.Quantity, entry.OccurredAtUtc);
 }

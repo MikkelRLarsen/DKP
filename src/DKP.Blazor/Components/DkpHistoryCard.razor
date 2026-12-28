@@ -1,0 +1,56 @@
+@using DKP.Facade.Contracts
+
+<RadzenCard>
+    <RadzenText Text="@Title" TextStyle="TextStyle.H5" />
+    @if (History.Transactions.Count == 0)
+    {
+        <RadzenAlert AlertStyle="AlertStyle.Info" Style="margin-top: 1rem;">No DKP transactions yet.</RadzenAlert>
+    }
+    else
+    {
+        <RadzenText Text="DKP by preset" TextStyle="TextStyle.H6" Style="margin-top: 1rem;" />
+        @if (PresetSummary.Count == 0)
+        {
+            <RadzenText Text="No DKP earned from presets yet." TextStyle="TextStyle.Body2" />
+        }
+        else
+        {
+            <RadzenDataGrid Data="@PresetSummary" TItem="DkpPresetSummaryDto" AllowSorting="true"
+                            AllowPaging="@(PresetSummary.Count > 10)" PageSize="10" Style="margin-top: .5rem;">
+                <Columns>
+                    <RadzenDataGridColumn TItem="DkpPresetSummaryDto" Property="PresetName" Title="Preset">
+                        <FooterTemplate><strong>All presets</strong></FooterTemplate>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="DkpPresetSummaryDto" Property="Applications" Title="Times awarded" TextAlign="TextAlign.Right">
+                        <FooterTemplate><strong>@PresetSummary.Sum(p => p.Applications)</strong></FooterTemplate>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="DkpPresetSummaryDto" Property="TotalDkp" Title="DKP earned" TextAlign="TextAlign.Right">
+                        <FooterTemplate><strong>@PresetSummary.Sum(p => p.TotalDkp)</strong></FooterTemplate>
+                    </RadzenDataGridColumn>
+                </Columns>
+            </RadzenDataGrid>
+        }
+
+        <RadzenText Text="All transactions" TextStyle="TextStyle.H6" Style="margin-top: 1.5rem;" />
+        <RadzenDataGrid Data="@History.Transactions" TItem="DkpTransactionDto" AllowPaging="true" PageSize="10" AllowSorting="true" EmptyText="No transactions found." Style="margin-top: 1rem;">
+            <Columns>
+                <RadzenDataGridColumn TItem="DkpTransactionDto" Property="CreatedAtUtc" Title="Date">
+                    <Template Context="transaction">@transaction.CreatedAtUtc.ToLocalTime().ToString("g")</Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="DkpTransactionDto" Property="Amount" Title="DKP">
+                    <Template Context="transaction">
+                        <RadzenBadge Text="@(transaction.Amount > 0 ? $"+{transaction.Amount}" : transaction.Amount.ToString())" BadgeStyle="@(transaction.Amount >= 0 ? BadgeStyle.Success : BadgeStyle.Danger)" />
+                    </Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="DkpTransactionDto" Property="Reason" Title="Reason" />
+                <RadzenDataGridColumn TItem="DkpTransactionDto" Property="CreatedByDiscordName" Title="Created by" />
+            </Columns>
+        </RadzenDataGrid>
+    }
+</RadzenCard>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = default!;
+    [Parameter, EditorRequired] public DkpHistoryDto History { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<DkpPresetSummaryDto> PresetSummary { get; set; } = default!;
+}

@@ -41,8 +41,37 @@ internal static class ReadModels
         }).ToArray();
     }
     public static async Task<DkpHistoryDto> HistoryAsync(DkpDbContext db, Guid id, CancellationToken ct)
+        => await HistoryAsync(db, await StateAsync(db, id, ct), ct);
+
+    public static async Task<DkpHistoryOverviewDto> HistoryOverviewAsync(DkpDbContext db, Guid id, CancellationToken ct)
     {
         var state = await StateAsync(db, id, ct);
+        return new(await HistoryAsync(db, state, ct), await PresetSummaryAsync(db, state, ct));
+    }
+
+    private static async Task<IReadOnlyList<DkpPresetSummaryDto>> PresetSummaryAsync(
+        DkpDbContext db, LedgerReplayState state, CancellationToken ct)
+    {
+        if (state.PresetUsage.Count == 0) return [];
+
+        // Include inactive presets. Only the name comes from the current definition.
+        var ids = state.PresetUsage.Keys.ToArray();
+        var names = await db.DkpAwardPresets.Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name }).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+
+        return state.Activities
+            .Where(a => a.PresetId.HasValue)
+            .GroupBy(a => a.PresetId!.Value)
+            .Select(g => new DkpPresetSummaryDto(g.Key, names.GetValueOrDefault(g.Key, g.Last().Reason),
+                g.Count(), g.Sum(a => (long)a.Amount)))
+            .OrderByDescending(p => p.TotalDkp)
+            .ThenBy(p => p.PresetName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.PresetId)
+            .ToArray();
+    }
+
+    private static async Task<DkpHistoryDto> HistoryAsync(DkpDbContext db, LedgerReplayState state, CancellationToken ct)
+    {
         var actorNames = await db.Users.AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.DiscordName, ct);
         var entries = state.Activities.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.EventId).Select(x => new DkpTransactionDto(x.EventId, x.Amount, x.Reason, x.CreatedAtUtc, actorNames.GetValueOrDefault(x.ActorUserId, "Unknown"))).ToArray();
         return new(new(state.Balance), entries);

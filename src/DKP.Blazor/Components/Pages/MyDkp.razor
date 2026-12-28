@@ -14,7 +14,7 @@
         <RadzenText Text="Loading DKP history..." />
     </RadzenStack>
 }
-else if (history is null)
+else if (overview is null)
 {
     <RadzenAlert AlertStyle="AlertStyle.Danger">Unable to load your DKP history.</RadzenAlert>
 }
@@ -28,45 +28,22 @@ else
 
         <RadzenCard Style="max-width: 20rem;">
             <RadzenText Text="Current DKP" TextStyle="TextStyle.Overline" />
-            <RadzenText Text="@history.Balance.Amount.ToString("+#;-#;0")" Style="font-size: 2.5rem; font-weight: 700;" />
+            <RadzenText Text="@overview.History.Balance.Amount.ToString("+#;-#;0")" Style="font-size: 2.5rem; font-weight: 700;" />
         </RadzenCard>
 
-        <RadzenCard>
-            <RadzenText Text="Transaction history" TextStyle="TextStyle.H5" />
-            @if (history.Transactions.Count == 0)
-            {
-                <RadzenAlert AlertStyle="AlertStyle.Info" Style="margin-top: 1rem;">You do not have any DKP transactions yet.</RadzenAlert>
-            }
-            else
-            {
-                <RadzenDataGrid Data="@history.Transactions" AllowPaging="true" PageSize="10" AllowSorting="true" EmptyText="No transactions found." Style="margin-top: 1rem;">
-                    <Columns>
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="CreatedAtUtc" Title="Date">
-                            <Template Context="transaction">@transaction.CreatedAtUtc.ToLocalTime().ToString("g")</Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="Amount" Title="DKP">
-                            <Template Context="transaction">
-                                <RadzenBadge Text="@(transaction.Amount > 0 ? $"+{transaction.Amount}" : transaction.Amount.ToString())" BadgeStyle="@(transaction.Amount >= 0 ? BadgeStyle.Success : BadgeStyle.Danger)" />
-                            </Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="Reason" Title="Reason" />
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="CreatedByDiscordName" Title="Created by" />
-                    </Columns>
-                </RadzenDataGrid>
-            }
-        </RadzenCard>
+        <DkpHistoryCard Title="Transaction history" History="@overview.History" PresetSummary="@overview.PresetSummary" />
     </RadzenStack>
 }
 
 @code {
-    private DkpHistoryDto? history;
+    private DkpHistoryOverviewDto? overview;
     private bool loading = true;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            history = await DkpQueries.GetHistoryAsync();
+            overview = await DkpQueries.GetMyHistoryOverviewAsync();
         }
         catch (Exception)
         {

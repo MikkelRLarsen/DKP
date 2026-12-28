@@ -78,30 +78,7 @@ else
             }
         </RadzenCard>
 
-        <RadzenCard>
-            <RadzenText Text="DKP History" TextStyle="TextStyle.H5" />
-            @if (player.DkpHistory.Transactions.Count == 0)
-            {
-                <RadzenAlert AlertStyle="AlertStyle.Info" Style="margin-top: 1rem;">This player has no DKP transactions.</RadzenAlert>
-            }
-            else
-            {
-                <RadzenDataGrid Data="@player.DkpHistory.Transactions" TItem="DkpTransactionDto" AllowPaging="true" PageSize="10" AllowSorting="true" EmptyText="No transactions found." Style="margin-top: 1rem;">
-                    <Columns>
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="CreatedAtUtc" Title="Date">
-                            <Template Context="transaction">@transaction.CreatedAtUtc.ToLocalTime().ToString("g")</Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="Amount" Title="DKP">
-                            <Template Context="transaction">
-                                <RadzenBadge Text="@(transaction.Amount > 0 ? $"+{transaction.Amount}" : transaction.Amount.ToString())" BadgeStyle="@(transaction.Amount >= 0 ? BadgeStyle.Success : BadgeStyle.Danger)" />
-                            </Template>
-                        </RadzenDataGridColumn>
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="Reason" Title="Reason" />
-                        <RadzenDataGridColumn TItem="DkpTransactionDto" Property="CreatedByDiscordName" Title="Created by" />
-                    </Columns>
-                </RadzenDataGrid>
-            }
-        </RadzenCard>
+        <DkpHistoryCard Title="DKP History" History="@player.DkpHistory" PresetSummary="@player.PresetSummary" />
     </RadzenStack>
 }
 

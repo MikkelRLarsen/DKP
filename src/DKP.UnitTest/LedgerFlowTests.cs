@@ -10,6 +10,40 @@ namespace DKP.UnitTest;
 public sealed class LedgerFlowTests : DatabaseTest
 {
     [Fact]
+    public async Task Player_summary_counts_awards_by_preset_id_and_sums_the_amounts_actually_posted()
+    {
+        var admin = As("officer");
+        var member = As("member");
+        var details = new PlayerDetailsQueries(As("other").Queries);
+        var dungeon = await admin.Presets.CreateAsync(new("Dungeon", 5, "Completion", null));
+        var raid = await admin.Presets.CreateAsync(new("Raid", 12, "Completion", null));
+        await admin.Dkp.AddAsync(new(Member.Id, 100, "Completion"));
+        await admin.Presets.ApplyAsync(Other.Id, dungeon.Id);
+        Assert.Empty((await details.GetAsync(Member.Id))!.PresetSummary);
+
+        await admin.Presets.ApplyAsync(Member.Id, dungeon.Id);
+        await admin.Presets.UpdateAsync(dungeon.Id, new("Dungeon run", 10, "New reason", null));
+        var request = await member.AwardRequests.CreateAsync(new(dungeon.Id, 2, null));
+        await admin.AwardRequests.ApproveAsync(request.Id, new(null));
+        await admin.Presets.SetActiveAsync(dungeon.Id, false);
+        await admin.Presets.ApplyAsync(Member.Id, raid.Id);
+        await member.AwardRequests.CreateAsync(new(raid.Id, 3, null));
+
+        var player = await details.GetAsync(Member.Id);
+        Assert.NotNull(player);
+        Assert.Equal(137, player.DkpHistory.Balance.Amount);
+        Assert.Equal(5, player.DkpHistory.Transactions.Count);
+        Assert.Collection(player.PresetSummary,
+            row => Assert.Equal(new DKP.Facade.Contracts.DkpPresetSummaryDto(dungeon.Id, "Dungeon run", 3, 25), row),
+            row => Assert.Equal(new DKP.Facade.Contracts.DkpPresetSummaryDto(raid.Id, "Raid", 1, 12), row));
+
+        var own = await new DkpQueries(member.Queries).GetMyHistoryOverviewAsync();
+        Assert.Equal(player.PresetSummary, own.PresetSummary);
+        Assert.Equal(player.DkpHistory.Balance, own.History.Balance);
+        Assert.Equal(player.DkpHistory.Transactions, own.History.Transactions);
+    }
+
+    [Fact]
     public async Task All_views_use_same_balance_and_actual_event_ids()
     {
         var admin = As("officer");
