@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DKP.Infrastructure.Queries;
 public sealed class DkpQueries(QuerySession session) : IDkpQueries
 {
+    public Task<DkpResetPreviewDto?> GetMyResetPreviewAsync(CancellationToken ct = default)
+        => session.ReadAsync(false, async (db, actor) => (await ReadModels.ResetSnapshotAsync(db, actor.Id, ct))?.Preview, ct);
+
     public Task<DkpHistoryOverviewDto> GetMyHistoryOverviewAsync(CancellationToken ct = default)
         => session.ReadAsync(false, (db, actor) => ReadModels.HistoryOverviewAsync(db, actor.Id, ct), ct);
 

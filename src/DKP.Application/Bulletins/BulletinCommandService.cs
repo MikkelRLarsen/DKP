@@ -122,14 +122,8 @@ public sealed class BulletinCommandService(CommandContext context, IBulletinRepo
     {
         var reserved = await repository.GetReservedQuantityAsync(item.Id, ct);
         var pending = await repository.GetPendingQuantityAsync(item.Id, ct);
-        var remaining = Math.Max(0, item.MaxCompletions - reserved);
-        var delete = !item.IsActive || item.IsHidden || item.IsExpired(now) || (remaining == 0 && pending == 0);
-        var payload = JsonSerializer.Serialize(new BulletinNotificationPayload(
-            item.Id, item.Title, item.Description, item.DkpAmount, item.DeadlineUtc, remaining, pending, item.MaxCompletions, now));
-        await outbox.SyncBulletinAsync(item.Id, payload, delete, now, ct);
+        await BulletinNotifications.SyncAsync(outbox, item, reserved, pending, now, ct);
     }
-
-    private sealed record BulletinNotificationPayload(Guid BulletinItemId, string Title, string Description, int DkpAmount, DateTime? DeadlineUtc, int RemainingQuantity, int PendingQuantity, int MaxCompletions, DateTime UpdatedAtUtc);
 
     private static DiscordNotificationOutbox CreateClaimNotification(BulletinClaim claim, BulletinItem item, User user, DateTime now)
         => new("BulletinClaimCreated", JsonSerializer.Serialize(new

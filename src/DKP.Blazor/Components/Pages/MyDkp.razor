@@ -4,7 +4,7 @@
 @using DKP.Facade.Contracts
 @using DKP.Facade.Queries
 @inject IDkpQueries DkpQueries
-@inject IDkpTransactionCommands DkpCommands
+@inject IDkpResetCommands ResetCommands
 @inject DialogService DialogService
 @inject NotificationService NotificationService
 
@@ -34,7 +34,7 @@ else
             <RadzenText Text="@overview.History.Balance.Amount.ToString("+#;-#;0")" Style="font-size: 2.5rem; font-weight: 700;" />
             <RadzenButton Text="Reset DKP" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Outlined"
                           Size="ButtonSize.Small" Style="margin-top: 1rem;" Click="ResetAsync"
-                          Disabled="@(resetting || overview.History.Balance.Amount <= 0)" />
+                          Disabled="@(resetting || overview.History.Balance.Amount < 0)" />
         </RadzenCard>
 
         <DkpHistoryCard Title="Transaction history" History="@overview.History" PresetSummary="@overview.PresetSummary" />
@@ -67,19 +67,27 @@ else
 
     private async Task ResetAsync()
     {
-        if (resetting || overview is null || overview.History.Balance.Amount <= 0) return;
-        var balance = overview.History.Balance.Amount;
+        if (resetting || overview is null || overview.History.Balance.Amount < 0) return;
         resetting = true;
         try
         {
-            object? result = await DialogService.OpenAsync<ResetDkpDialog>("Reset your DKP?",
-                new Dictionary<string, object> { [nameof(ResetDkpDialog.Balance)] = balance });
+            var preview = await DkpQueries.GetMyResetPreviewAsync();
+            if (preview is null || preview.Balance < 0)
+            {
+                NotificationService.Notify(NotificationSeverity.Info, "Reset unavailable",
+                    preview is null ? "You have no DKP history to reset." : "A negative balance cannot be reset.");
+                await LoadAsync();
+                return;
+            }
+
+            object? result = await DialogService.OpenAsync<ResetDkpDialog>("Permanently delete your DKP history?",
+                new Dictionary<string, object> { [nameof(ResetDkpDialog.Preview)] = preview });
             if (result is not string confirmation) return;
 
-            if (await DkpCommands.TryResetMyBalanceAsync(balance, confirmation))
-                NotificationService.Notify(NotificationSeverity.Success, "DKP reset", $"Removed {balance} DKP from your balance.");
+            if (await ResetCommands.TryResetAsync(preview, confirmation))
+                NotificationService.Notify(NotificationSeverity.Success, "DKP reset", "Your DKP history has been deleted. Your balance is now 0 DKP.");
             else
-                NotificationService.Notify(NotificationSeverity.Warning, "Balance changed", "No DKP was removed. Check your current balance before trying again.");
+                NotificationService.Notify(NotificationSeverity.Warning, "Your DKP data changed", "Nothing was deleted. Review your latest data before trying again.");
 
             await LoadAsync();
         }

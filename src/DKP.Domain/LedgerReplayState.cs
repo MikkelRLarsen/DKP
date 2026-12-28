@@ -114,7 +114,7 @@ public sealed class LedgerReplayState
                 case LootReserveModifierGranted granted:
                     if (state.modifiers.ContainsKey(granted.ModifierId))
                         throw new InvalidOperationException($"Duplicate LootReserve modifier {granted.ModifierId}.");
-                    state.modifiers.Add(granted.ModifierId, new LedgerModifierState(entry.UserId, granted));
+                    state.modifiers.Add(granted.ModifierId, new LedgerModifierState(entry, granted));
                     break;
 
                 case LootReserveModifierConsumed modifierConsumed:
@@ -194,14 +194,19 @@ public sealed class LedgerPurchaseState
 public sealed record LedgerConsumptionState(Guid EventId, Guid BatchId, Guid UserId, IReadOnlyList<Guid> SourcePurchaseIds, DateTime CreatedAtUtc);
 public sealed record LedgerModifierConsumptionState(Guid EventId, Guid ModifierId, Guid BatchId, int Amount);
 
-public sealed class LedgerModifierState(Guid userId, LootReserveModifierGranted granted)
+public sealed class LedgerModifierState(DkpEvent entry, LootReserveModifierGranted granted)
 {
-    public Guid UserId { get; } = userId;
-    public Guid ModifierId { get; } = granted.ModifierId;
-    public LootReserveModifierType ModifierType { get; } = granted.ModifierType;
-    public int Amount { get; } = granted.Amount;
+    public Guid UserId { get; } = entry.UserId;
+    public Guid GrantedByUserId { get; } = entry.ActorUserId;
+    public DateTime GrantedAtUtc { get; } = entry.OccurredAtUtc;
+    public Guid GrantOperationId { get; } = entry.CorrelationId;
+    public LootReserveModifierGranted Grant { get; } = granted;
+    public Guid ModifierId => Grant.ModifierId;
+    public LootReserveModifierType ModifierType => Grant.ModifierType;
+    public int Amount => Grant.Amount;
     public int RemainingExports { get; private set; } = granted.ExportCount;
     public bool IsRevoked { get; private set; }
+    public bool IsActive => !IsRevoked && RemainingExports > 0;
     public int RemainingPenalty => RemainingExports > 0 && !IsRevoked ? Amount : 0;
     public void Consume() => RemainingExports--;
     public void Restore() => RemainingExports++;

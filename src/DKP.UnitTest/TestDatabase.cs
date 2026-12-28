@@ -1,4 +1,6 @@
 using DKP.Application.Authentication;
+using DKP.Application.Achievements;
+using DKP.Application.Bulletins;
 using DKP.Application.Characters;
 using DKP.Application.DkpAwardRequests;
 using DKP.Application.DkpTransactions;
@@ -113,6 +115,9 @@ public sealed class TestRig
         Context = new(new TestIdentity(id), Users, Session);
         Ledger = new(Session);
         Dkp = new(Context, Ledger, new FixedTime());
+        Reset = new(Context, new DkpResetRepository(Session), Ledger, new BulletinRepository(Session), new NotificationOutboxRepository(Session), new FixedTime());
+        Achievements = new(Context, new AchievementRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
+        Bulletins = new(Context, new BulletinRepository(Session), new BulletinTemplateRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
         BotCharacters = new(Users, new CharacterRepository(Session), Session);
         Shop = new(Context, new ShopRepository(Session), new ShopPurchaseLimitRepository(Session), new AchievementRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
         Presets = new(Context, new PresetRepository(Session), Ledger, new NotificationOutboxRepository(Session), new FixedTime());
@@ -129,6 +134,9 @@ public sealed class TestRig
     public CommandContext Context { get; }
     public EventLedgerRepository Ledger { get; }
     public DkpTransactionCommandService Dkp { get; }
+    public DkpResetCommandService Reset { get; }
+    public AchievementCommandService Achievements { get; }
+    public BulletinCommandService Bulletins { get; }
     public BotCharacterCommandService BotCharacters { get; }
     public ShopCommandService Shop { get; }
     public DkpPresetCommandService Presets { get; }

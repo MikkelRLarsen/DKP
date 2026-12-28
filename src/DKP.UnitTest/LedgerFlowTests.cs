@@ -1,4 +1,5 @@
 using DKP.Application.DkpTransactions;
+using DKP.Application.LootReserve;
 using DKP.Application.Persistence;
 using DKP.Domain;
 using DKP.Infrastructure.Persistence;
@@ -10,49 +11,209 @@ namespace DKP.UnitTest;
 public sealed class LedgerFlowTests : DatabaseTest
 {
     [Fact]
-    public async Task Member_reset_posts_one_debit_for_self_and_preserves_history_purchases_and_preset_usage()
+    public async Task Member_reset_physically_removes_only_own_progress_and_allows_earning_again()
     {
         var member = As("member");
         var admin = As("officer");
         await FundAsync(Member.Id, 80);
         await FundAsync(Other.Id, 30);
         var preset = await admin.Presets.CreateAsync(new("Dungeon", 5, "Completion", 1));
-        await admin.Presets.ApplyAsync(Member.Id, preset.Id);
+        var award = await member.AwardRequests.CreateAsync(new(preset.Id, 1, null));
+        await admin.AwardRequests.ApproveAsync(award.Id, new(null));
+        await admin.Presets.ApplyAsync(Other.Id, preset.Id);
+        var achievement = await admin.Achievements.CreateAsync(new("first", "First", "First run", 10));
+        var request = await member.AwardRequests.CreateAsync(new(null, 1, null, achievement.Id));
+        await admin.AwardRequests.ApproveAsync(request.Id, new(null));
+        await admin.Achievements.GrantAsync(achievement.Id, [Other.Id]);
+        await member.Characters.CreateAsync(new("First", "Last"));
         var purchase = Assert.Single(await member.Shop.PurchaseAsync(new(SoftReserveId, 1)));
+        await member.Shop.PurchaseAsync(new(BonusId(10), 1));
         var queries = new DkpQueries(member.Queries);
-        var before = await queries.GetMyHistoryOverviewAsync();
+        var preview = await queries.GetMyResetPreviewAsync();
+        Assert.NotNull(preview);
+        Assert.Equal(75, preview.Balance);
+        Assert.Equal(2, preview.Purchases);
+        Assert.Equal(2, preview.AwardRequests);
+        Assert.Equal(1, preview.PresetApplications);
+        Assert.Equal(1, preview.Achievements);
+        Assert.False(await As("other").Reset.TryResetAsync(preview, "reset"));
 
-        var results = await Task.WhenAll(member.Dkp.TryResetMyBalanceAsync(75, "reset"),
-            As("member").Dkp.TryResetMyBalanceAsync(75, "reset"));
+        var results = await Task.WhenAll(member.Reset.TryResetAsync(preview, "reset"),
+            As("member").Reset.TryResetAsync(preview, "reset"));
         Assert.Single(results, success => success);
 
         var after = await queries.GetMyHistoryOverviewAsync();
         Assert.Equal(0, after.History.Balance.Amount);
-        Assert.Equal(30, await BalanceAsync(Other.Id));
-        Assert.Equal(before.PresetSummary, after.PresetSummary);
-        Assert.Equal(purchase.Id, Assert.Single(await new ShopQueries(member.Queries).GetPurchasesAsync()).Id);
-        Assert.All(before.History.Transactions, entry => Assert.Contains(entry, after.History.Transactions));
-        var debit = Assert.Single(after.History.Transactions.Except(before.History.Transactions));
-        Assert.Equal(-75, debit.Amount);
-        Assert.Equal(Member.DiscordName, debit.CreatedByDiscordName);
-        Assert.Equal("DKP balance reset by member", debit.Reason);
+        Assert.Equal(45, await BalanceAsync(Other.Id));
+        Assert.Empty(after.PresetSummary);
+        Assert.Empty(after.History.Transactions);
+        Assert.Null(await queries.GetMyResetPreviewAsync());
+        Assert.Empty(await new ShopQueries(member.Queries).GetPurchasesAsync());
+        Assert.Empty((await new BotAchievementQueries(Factory).GetOverviewAsync("member"))!.UserAchievements);
+        Assert.Equal(1, Assert.Single((await new BotDkpPresetQueries(Factory).GetAvailableSourcesAsync("member"))!).Remaining);
+        Assert.Empty((await new PlayerDetailsQueries(admin.Queries).GetAsync(Member.Id))!.PresetSummary);
+        Assert.Empty((await new GuildActivityQueries(member.Queries).GetAsync(new(UserId: Member.Id))).Items);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => member.Shop.CancelAsync(purchase.Id));
+        await using var db = Factory.CreateDbContext();
+        Assert.False(await db.DkpEvents.AnyAsync(e => e.UserId == Member.Id));
+        Assert.False(await db.DkpAwardRequests.AnyAsync(r => r.UserId == Member.Id));
+        Assert.False(await db.UserAchievements.AnyAsync(a => a.UserId == Member.Id));
+        Assert.True(await db.UserAchievements.AnyAsync(a => a.UserId == Other.Id));
+        Assert.True(await db.Characters.AnyAsync(c => c.UserId == Member.Id));
+
+        await admin.Presets.ApplyAsync(Member.Id, preset.Id);
+        await admin.Achievements.GrantAsync(achievement.Id, [Member.Id]);
+        Assert.Equal(15, await BalanceAsync(Member.Id));
+        Assert.Equal(new long[] { 1, 2 }, await db.DkpEvents.Where(e => e.UserId == Member.Id).OrderBy(e => e.Sequence).Select(e => e.Sequence).ToArrayAsync());
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.DkpEvents.Where(e => e.UserId == Member.Id).ExecuteDeleteAsync());
     }
 
     [Fact]
-    public async Task Reset_requires_exact_confirmation_and_current_positive_balance()
+    public async Task Reset_requires_exact_confirmation_and_unchanged_progress_and_cannot_clear_debt()
     {
         var member = As("member");
-        Assert.False(await member.Dkp.TryResetMyBalanceAsync(0, "reset"));
+        var queries = new DkpQueries(member.Queries);
+        Assert.Null(await queries.GetMyResetPreviewAsync());
         await As("officer").Dkp.RemoveAsync(new(Member.Id, 10, "Correction"));
-        Assert.False(await member.Dkp.TryResetMyBalanceAsync(-10, "reset"));
+        Assert.False(await member.Reset.TryResetAsync((await queries.GetMyResetPreviewAsync())!, "reset"));
         await FundAsync(Member.Id, 50);
+        var preview = (await queries.GetMyResetPreviewAsync())!;
         foreach (var invalid in new[] { "", "RESET", "reset ", "res" })
-            await Assert.ThrowsAsync<ArgumentException>(() => member.Dkp.TryResetMyBalanceAsync(40, invalid));
+            await Assert.ThrowsAsync<ArgumentException>(() => member.Reset.TryResetAsync(preview, invalid));
         await FundAsync(Member.Id, 5);
-        Assert.False(await member.Dkp.TryResetMyBalanceAsync(40, "reset"));
-        Assert.Equal(45, await BalanceAsync(Member.Id));
+        Assert.False(await member.Reset.TryResetAsync(preview, "reset"));
+        await As("officer").Dkp.RemoveAsync(new(Member.Id, 5, "Correction"));
+        Assert.False(await member.Reset.TryResetAsync(preview, "reset"));
+        Assert.Equal(40, await BalanceAsync(Member.Id));
         await using var db = Factory.CreateDbContext();
-        Assert.Equal(3, await db.DkpEvents.CountAsync());
+        Assert.Equal(4, await db.DkpEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task Reset_at_zero_clears_pending_requests_and_claims_and_recounts_shared_item()
+    {
+        var member = As("member");
+        var admin = As("officer");
+        var preset = await admin.Presets.CreateAsync(new("Once", 5, "Completion", 1));
+        var request = await member.AwardRequests.CreateAsync(new(preset.Id, 1, null));
+        var item = await admin.Bulletins.CreateItemAsync(new("Run", "Guild run", 5, 3, true, null));
+        var claim = await member.Bulletins.ClaimAsync(new(item.Id, 1, null));
+        var other = await As("other").Bulletins.ClaimAsync(new(item.Id, 1, null));
+        var queries = new DkpQueries(member.Queries);
+        var preview = (await queries.GetMyResetPreviewAsync())!;
+        Assert.Equal(0, preview.Balance);
+        Assert.Equal(1, preview.AwardRequests);
+        Assert.Equal(1, preview.BulletinClaims);
+        await member.AwardRequests.CancelAsync(request.Id);
+        Assert.False(await member.Reset.TryResetAsync(preview, "reset"));
+        var pending = await member.AwardRequests.CreateAsync(new(preset.Id, 1, null));
+        Assert.True(await member.Reset.TryResetAsync((await queries.GetMyResetPreviewAsync())!, "reset"));
+        Assert.Null(await queries.GetMyResetPreviewAsync());
+        await using var db = Factory.CreateDbContext();
+        Assert.Equal(other.Id, (await db.BulletinClaims.SingleAsync()).Id);
+        Assert.Empty(await db.DkpAwardRequests.ToListAsync());
+        Assert.Empty(await db.DkpEvents.ToListAsync());
+        Assert.NotNull((await db.DiscordNotificationOutbox.SingleAsync(x => x.RequestId == pending.Id)).DeleteRequestedAtUtc);
+        Assert.NotNull((await db.DiscordNotificationOutbox.SingleAsync(x => x.RequestId == claim.Id)).DeleteRequestedAtUtc);
+        Assert.Null((await db.DiscordNotificationOutbox.SingleAsync(x => x.RequestId == other.Id)).DeleteRequestedAtUtc);
+        var post = await db.DiscordNotificationOutbox.SingleAsync(x => x.RequestId == item.Id);
+        using var payload = System.Text.Json.JsonDocument.Parse(post.Payload);
+        Assert.Equal(2, payload.RootElement.GetProperty("RemainingQuantity").GetInt32());
+        Assert.Equal(1, payload.RootElement.GetProperty("PendingQuantity").GetInt32());
+        await member.Bulletins.ClaimAsync(new(item.Id, 1, null));
+        await member.AwardRequests.CreateAsync(new(preset.Id, 1, null));
+    }
+
+    [Fact]
+    public async Task Reset_releases_approved_claims_without_reopening_manually_closed_items()
+    {
+        var member = As("member");
+        var admin = As("officer");
+        var full = await admin.Bulletins.CreateItemAsync(new("Run", "Guild run", 5, 1, true, null));
+        var closed = await admin.Bulletins.CreateItemAsync(new("Closed", "Guild run", 5, 1, true, null));
+        foreach (var item in new[] { full, closed })
+        {
+            var claim = await member.Bulletins.ClaimAsync(new(item.Id, 1, null));
+            await admin.Bulletins.ApproveClaimAsync(claim.Id, new(null));
+        }
+        await admin.Bulletins.SetItemActiveAsync(closed.Id, false);
+        await member.Shop.PurchaseAsync(new(SoftReserveId, 1));
+        var preview = (await new DkpQueries(member.Queries).GetMyResetPreviewAsync())!;
+        Assert.Equal(0, preview.Balance);
+        Assert.True(await member.Reset.TryResetAsync(preview, "reset"));
+        var board = new BulletinQueries(member.Queries, new FixedTime());
+        Assert.Empty(await board.GetMyClaimsAsync());
+        Assert.Equal(full.Id, Assert.Single(await board.GetAvailableItemsAsync()).Id);
+        await member.Bulletins.ClaimAsync(new(full.Id, 1, null));
+    }
+
+    [Fact]
+    public async Task Reset_carries_only_unserved_penalties_forward_without_restoring_old_purchases()
+    {
+        var member = As("member");
+        var admin = As("officer");
+        var penalties = new LootReserveModifierCommandService(admin.Context, admin.Ledger, new FixedTime());
+        var consumption = new LootReserveConsumptionCommandService(admin.Context, admin.Ledger, new FixedTime());
+        var penaltyQueries = new LootReserveModifierQueries(admin.Queries);
+        var queries = new DkpQueries(member.Queries);
+        await FundAsync(Member.Id);
+        await member.Shop.PurchaseAsync(new(SoftReserveId, 1));
+        await member.Shop.PurchaseAsync(new(BonusId(10), 1));
+        var soft = Assert.Single(await penalties.GrantAsync([Member.Id],
+            new(Facade.Contracts.LootReserveModifierKind.SoftReserve, 1, 3, "Missed raid")));
+        var bonus = Assert.Single(await penalties.GrantAsync([Member.Id],
+            new(Facade.Contracts.LootReserveModifierKind.RollBonus, 5, 2, "Late")));
+        await penalties.GrantAsync([Member.Id], new(Facade.Contracts.LootReserveModifierKind.SoftReserve, 1, 1, "Expired"));
+        var revoked = Assert.Single(await penalties.GrantAsync([Member.Id],
+            new(Facade.Contracts.LootReserveModifierKind.RollBonus, 5, 3, "Revoked")));
+        await penalties.RevokeAsync(revoked.ModifierId);
+        await consumption.ConsumeAsync([Member.Id]);
+        var preview = (await queries.GetMyResetPreviewAsync())!;
+        Assert.Equal(2, preview.ActiveModifiers);
+        Assert.True(await member.Reset.TryResetAsync(preview, "reset"));
+        Assert.Null(await queries.GetMyResetPreviewAsync());
+        var remaining = await penaltyQueries.GetActiveAsync();
+        Assert.Equal(2, remaining.Count);
+        Assert.Contains(soft with { RemainingExports = 2 }, remaining);
+        Assert.Contains(bonus with { RemainingExports = 1 }, remaining);
+        await using var db = Factory.CreateDbContext();
+        var events = await db.DkpEvents.OrderBy(x => x.Sequence).ToArrayAsync();
+        Assert.Equal(2, events.Length);
+        Assert.All(events, e => Assert.Equal(Officer.Id, e.ActorUserId));
+        var replay = LedgerReplayState.Replay(events);
+        Assert.Empty(replay.Purchases);
+        Assert.Empty(replay.Activities);
+        Assert.Equal(0, replay.Balance);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => consumption.RevertLatestAsync());
+        await consumption.ConsumeAsync([Member.Id]);
+        Assert.Contains(soft with { RemainingExports = 1 }, await penaltyQueries.GetActiveAsync());
+        await penalties.RevokeAsync(bonus.ModifierId);
+        Assert.Single(await penaltyQueries.GetActiveAsync());
+    }
+
+    [Fact]
+    public async Task Failed_reset_rolls_back_all_deletes_and_restores_ledger_protection()
+    {
+        var member = As("member");
+        var admin = As("officer");
+        var item = await admin.Bulletins.CreateItemAsync(new("Run", "Guild run", 5, 3, true, null));
+        await member.Bulletins.ClaimAsync(new(item.Id, 1, null));
+        var achievement = await admin.Achievements.CreateAsync(new("first", "First", "First run", 10));
+        var request = await member.AwardRequests.CreateAsync(new(null, 1, null, achievement.Id));
+        await admin.AwardRequests.ApproveAsync(request.Id, new(null));
+        var queries = new DkpQueries(member.Queries);
+        var preview = await queries.GetMyResetPreviewAsync();
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => member.Session.ExecuteAsync([], async () =>
+        {
+            await new DkpResetRepository(member.Session).DeleteProgressAsync(Member, DateTime.UtcNow, default);
+            Assert.False(await member.Session.Db.DkpEvents.AnyAsync());
+            // Even in this transaction a subsequent ordinary delete must still be rejected.
+            await member.Ledger.PostAsync(Member.Id, Officer.Id, Guid.NewGuid(), DateTime.UtcNow, new DkpPosted(1, "Test"), default);
+            await member.Session.Db.SaveChangesAsync();
+            return await member.Session.Db.DkpEvents.ExecuteDeleteAsync();
+        }));
+        Assert.Equal(preview, await queries.GetMyResetPreviewAsync());
+        Assert.True(await member.Reset.TryResetAsync(preview!, "reset"));
     }
 
     [Fact]
@@ -113,7 +274,7 @@ public sealed class LedgerFlowTests : DatabaseTest
         await using var db = Factory.CreateDbContext();
         Assert.True(await db.DkpEvents.AnyAsync(x => x.Id == award.Id));
         var replay = LedgerReplayState.Replay(await db.DkpEvents.Where(x => x.UserId == Member.Id).ToArrayAsync());
-        Assert.Equal(1, replay.PresetUsage.Count);
+        Assert.Single(replay.PresetUsage);
         Assert.Equal(1, replay.PresetUsage[preset.Id]);
     }
 

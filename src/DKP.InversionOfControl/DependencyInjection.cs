@@ -73,6 +73,7 @@ public static class DependencyInjection
 		services.AddScoped<IPresetRepository, PresetRepository>();
 		services.AddScoped<IDkpAwardRequestRepository, DkpAwardRequestRepository>();
 		services.AddScoped<IEventLedgerRepository, EventLedgerRepository>();
+		services.AddScoped<IDkpResetRepository, DkpResetRepository>();
 		services.AddScoped<IEventProjectionRebuilder, EventProjectionRebuilder>();
 		services.AddScoped<IAccountQueries, AccountQueries>();
 		services.AddScoped<IBotCharacterQueries, BotCharacterQueries>();
@@ -98,6 +99,7 @@ public static class DependencyInjection
 		services.AddScoped<IBotNotificationPreferenceCommands, BotNotificationPreferenceCommandService>();
 		services.AddScoped<IBotNotificationPreferenceCommands, BotNotificationPreferenceCommandService>();
 		services.AddScoped<IDkpTransactionCommands, DkpTransactionCommandService>();
+		services.AddScoped<IDkpResetCommands, DkpResetCommandService>();
 		services.AddScoped<IUserRoleCommands, UserRoleCommandService>();
 		services.AddScoped<IUserBlockCommands, UserBlockCommandService>();
 		services.AddScoped<IUserAdministrationQueries, UserAdministrationQueries>();

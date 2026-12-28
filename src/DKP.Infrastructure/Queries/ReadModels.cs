@@ -1,3 +1,4 @@
+using DKP.Application.Persistence;
 using DKP.Domain;
 using DKP.Facade.Contracts;
 using DKP.Infrastructure.Persistence;
@@ -6,6 +7,31 @@ namespace DKP.Infrastructure.Queries;
 
 internal static class ReadModels
 {
+    public static async Task<DkpResetSnapshot?> ResetSnapshotAsync(DkpDbContext db, Guid userId, CancellationToken ct)
+    {
+        var events = await db.DkpEvents.AsNoTracking().Where(e => e.UserId == userId)
+            .OrderBy(e => e.Sequence).ToArrayAsync(ct);
+        var requests = await db.DkpAwardRequests.Where(r => r.UserId == userId)
+            .OrderBy(r => r.Id).Select(r => new { r.Id, r.Status }).ToArrayAsync(ct);
+        var claims = await db.BulletinClaims.Where(c => c.UserId == userId)
+            .OrderBy(c => c.Id).Select(c => new { c.Id, c.Status }).ToArrayAsync(ct);
+        var achievements = await db.UserAchievements.CountAsync(a => a.UserId == userId, ct);
+        if (requests.Length == 0 && claims.Length == 0 && achievements == 0 &&
+            events.All(e => e.EventType == nameof(LootReserveModifierGranted))) return null;
+
+        var state = LedgerReplayState.Replay(events);
+        // The last immutable event identifies the stream. Pending/rejected requests can change without an event.
+        var snapshot = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            userId, lastEvent = events.LastOrDefault()?.Id, requests, claims
+        });
+        var version = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(snapshot));
+        var penalties = state.Modifiers.Values.Where(m => m.IsActive).ToArray();
+        var preview = new DkpResetPreviewDto(state.Balance, state.Purchases.Count, state.PresetUsage.Values.Sum(),
+            achievements, requests.Length, claims.Length, penalties.Length, version);
+        return new(preview, penalties);
+    }
+
     public static async Task<LedgerReplayState> StateAsync(DkpDbContext db, Guid? userId, CancellationToken ct)
     {
         var query = db.DkpEvents.AsNoTracking();

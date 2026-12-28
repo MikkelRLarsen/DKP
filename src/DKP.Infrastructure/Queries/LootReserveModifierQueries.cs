@@ -17,7 +17,10 @@ public sealed class LootReserveModifierQueries(QuerySession session) : ILootRese
             {
                 var state = LedgerReplayState.Replay(group);
                 if (!users.TryGetValue(group.Key, out var user)) continue;
-                result.AddRange(state.Modifiers.Values.Where(x => !x.IsRevoked && x.RemainingExports > 0).Select(x => new LootReserveModifierDto(x.ModifierId, group.Key, user.DiscordName, x.ModifierType == LootReserveModifierType.SoftReserve ? LootReserveModifierKind.SoftReserve : LootReserveModifierKind.RollBonus, x.Amount, x.RemainingExports, events.Where(e => e.UserId == group.Key && e.EventType == nameof(LootReserveModifierGranted)).Select(e => LedgerEvents.Read(e)).OfType<LootReserveModifierGranted>().Single(e => e.ModifierId == x.ModifierId).GrantReason, events.Where(e => e.UserId == group.Key && e.EventType == nameof(LootReserveModifierGranted)).Single(e => ((LootReserveModifierGranted)LedgerEvents.Read(e)).ModifierId == x.ModifierId).OccurredAtUtc)));
+                result.AddRange(state.Modifiers.Values.Where(x => x.IsActive).Select(x => new LootReserveModifierDto(
+                    x.ModifierId, group.Key, user.DiscordName,
+                    x.ModifierType == LootReserveModifierType.SoftReserve ? LootReserveModifierKind.SoftReserve : LootReserveModifierKind.RollBonus,
+                    x.Amount, x.RemainingExports, x.Grant.GrantReason, x.GrantedAtUtc)));
             }
             return result.OrderBy(x => x.DiscordName).ThenBy(x => x.CreatedAtUtc).ToArray();
         }, ct);

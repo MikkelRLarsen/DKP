@@ -88,7 +88,8 @@ public sealed class AccountAndAuthorizationTests : DatabaseTest
     public async Task Anonymous_queries_are_rejected()
     {
         var query = As(null).Queries;
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => As(null).Dkp.TryResetMyBalanceAsync(100, "reset"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new DkpQueries(query).GetMyResetPreviewAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => As(null).Reset.TryResetAsync(new(100, 0, 0, 0, 0, 0, 0, ""), "reset"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new AccountQueries(query).GetDashboardAsync());
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new DkpQueries(query).GetHistoryAsync());
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new GuildMemberQueries(query).GetAllAsync());
@@ -102,8 +103,9 @@ public sealed class AccountAndAuthorizationTests : DatabaseTest
     {
         await FundAsync(Member.Id);
         var staleCircuit = As("member");
+        var preview = await new DkpQueries(staleCircuit.Queries).GetMyResetPreviewAsync();
         await As("officer").Blocks.BlockAsync(new(Member.Id, "Blocked"));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => staleCircuit.Dkp.TryResetMyBalanceAsync(100, "reset"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => staleCircuit.Reset.TryResetAsync(preview!, "reset"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => staleCircuit.Shop.PurchaseAsync(new(SoftReserveId, 1)));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => staleCircuit.Characters.CreateAsync(new("Blocked", "Player")));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => staleCircuit.Provisioning.ProvisionAsync(new("member", "Name", null)));

@@ -1,11 +1,26 @@
+@using DKP.Facade.Contracts
 @inject DialogService DialogService
 
 <RadzenStack Gap="1rem">
+    <RadzenAlert AlertStyle="AlertStyle.Danger" ShowIcon="true">
+        Your balance will go from <strong>@Preview.Balance DKP</strong> to <strong>0 DKP</strong>.
+        This permanently deletes your transaction history. You cannot undo it.
+    </RadzenAlert>
     <div>
-        You will lose <strong>@Balance DKP</strong>. Your balance will be <strong>0 DKP</strong>.
-        You cannot undo this reset.
+        You will also lose
+        <ul class="rz-mb-0">
+            <li>Shop purchases, including Soft Reserves and RollBonus (@Preview.Purchases)</li>
+            <li>Achievement records (@Preview.Achievements)</li>
+            <li>Preset applications (@Preview.PresetApplications)</li>
+            <li>DKP and achievement requests, including pending requests (@Preview.AwardRequests)</li>
+            <li>Bulletin Board claims, including pending claims (@Preview.BulletinClaims)</li>
+        </ul>
     </div>
-    <RadzenText Text="Your purchases, achievements, transaction history and preset usage will stay unchanged." />
+    <RadzenText Text="Your account and characters will stay. You can earn achievements and use presets again." />
+    @if (Preview.ActiveModifiers > 0)
+    {
+        <strong>Active LootReserve penalties (@Preview.ActiveModifiers) will still apply for the remaining raids.</strong>
+    }
     <RadzenStack Gap=".4rem">
         <label for="reset-confirmation">Type <strong>reset</strong> to confirm.</label>
         <RadzenTextBox id="reset-confirmation" @bind-Value="confirmation" Immediate="true"
@@ -18,9 +33,9 @@
 </RadzenStack>
 
 @code {
-    [Parameter, EditorRequired] public int Balance { get; set; }
+    [Parameter, EditorRequired] public DkpResetPreviewDto Preview { get; set; } = default!;
     private string confirmation = string.Empty;
-    private bool CanReset => Balance > 0 && confirmation == "reset";
+    private bool CanReset => Preview.Balance >= 0 && confirmation == "reset";
 
     private void Confirm()
     {

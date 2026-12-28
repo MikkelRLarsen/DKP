@@ -84,21 +84,7 @@ public sealed class BotBulletinCommandService(
     {
         var reserved = await bulletins.GetReservedQuantityAsync(item.Id, ct);
         var pending = await bulletins.GetPendingQuantityAsync(item.Id, ct);
-        var remaining = Math.Max(0, item.MaxCompletions - reserved);
-        var delete = !item.IsActive || item.IsHidden || item.IsExpired(now) || (remaining == 0 && pending == 0);
-        var payload = JsonSerializer.Serialize(new
-        {
-            BulletinItemId = item.Id,
-            item.Title,
-            item.Description,
-            item.DkpAmount,
-            item.DeadlineUtc,
-            RemainingQuantity = remaining,
-            PendingQuantity = pending,
-            item.MaxCompletions,
-            UpdatedAtUtc = now
-        });
-        await outbox.SyncBulletinAsync(item.Id, payload, delete, now, ct);
+        await BulletinNotifications.SyncAsync(outbox, item, reserved, pending, now, ct);
     }
 
     private static DiscordNotificationOutbox CreateClaimNotification(BulletinClaim claim, BulletinItem item, User user, DateTime now)

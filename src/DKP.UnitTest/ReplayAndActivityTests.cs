@@ -137,7 +137,7 @@ public sealed class ReplayAndActivityTests : DatabaseTest
     public async Task New_baseline_has_no_pending_changes_and_expected_seed_and_relations()
     {
         await using var db = Factory.CreateDbContext();
-        Assert.Equal(7, (await db.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Contains("20261228220746_AllowMemberLedgerReset", await db.Database.GetAppliedMigrationsAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.False(db.Database.HasPendingModelChanges());
         var sr = await db.ShopItems.SingleAsync(x => x.Key == "soft-reserve");
