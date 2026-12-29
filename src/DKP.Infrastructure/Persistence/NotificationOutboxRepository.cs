@@ -6,6 +6,10 @@ namespace DKP.Infrastructure.Persistence;
 
 public sealed class NotificationOutboxRepository(CommandUnitOfWork session) : INotificationOutboxRepository
 {
+    public Task<DiscordNotificationOutbox?> FindOfficerRequestAsync(Guid requestId, CancellationToken ct = default)
+        => session.Db.DiscordNotificationOutbox.SingleOrDefaultAsync(
+            x => x.RequestId == requestId && x.NotificationType == "DkpAwardRequestCreated", ct);
+
     public Task AddAsync(DiscordNotificationOutbox notification, CancellationToken ct = default)
     {
         session.Db.DiscordNotificationOutbox.Add(notification);

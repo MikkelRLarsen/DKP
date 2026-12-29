@@ -487,6 +487,9 @@ namespace DKP.Infrastructure.Persistence.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("RequestGroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ReviewComment")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -514,6 +517,10 @@ namespace DKP.Infrastructure.Persistence.Migrations
                     b.HasIndex("PresetId");
 
                     b.HasIndex("ReviewedByUserId");
+
+                    b.HasIndex("RequestGroupId", "UserId")
+                        .IsUnique()
+                        .HasFilter("\"RequestGroupId\" IS NOT NULL");
 
                     b.HasIndex("UserId", "AchievementId")
                         .IsUnique()

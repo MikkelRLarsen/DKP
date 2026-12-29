@@ -22,18 +22,37 @@
     else
     {
         <RadzenCard>
-            <RadzenDataGrid Data="@requests" TItem="DkpAwardRequestDto" AllowPaging="true" PageSize="15" AllowSorting="true" AllowFiltering="true" FilterMode="FilterMode.Simple" EmptyText="No DKP requests found.">
+            <RadzenDataGrid Data="@requests" TItem="ReviewRow" AllowPaging="true" PageSize="15" AllowSorting="true" AllowFiltering="true" FilterMode="FilterMode.Simple" EmptyText="No DKP requests found.">
                 <Columns>
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="DiscordName" Title="Player" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="MainCharacter" Title="Main character" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="PresetName" Title="Source" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Amount" Title="DKP" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Quantity" Title="Quantity" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Reason" Title="Reason" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Comment" Title="Member comment" />
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="CreatedAtUtc" Title="Created"><Template Context="request">@request.CreatedAtUtc.ToLocalTime().ToString("g")</Template></RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Status" Title="Status"><Template Context="request"><RadzenBadge Text="@request.Status.ToString()" BadgeStyle="@StatusStyle(request.Status)" /></Template></RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="DkpAwardRequestDto" Title="Actions" Sortable="false" Filterable="false">
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="DiscordName" Title="Players" Width="16rem">
+                        <Template Context="row">
+                            @if (row.Players.Count > 1)
+                            {
+                                <strong>Group of @row.Players.Count</strong>
+                            }
+                            @foreach (var player in row.Players)
+                            {
+                                <div>@player.DiscordName</div>
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="MainCharacter" Title="Main character">
+                        <Template Context="row">
+                            @foreach (var player in row.Players)
+                            {
+                                <div>@(player.MainCharacter ?? "—")</div>
+                            }
+                        </Template>
+                    </RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="PresetName" Title="Source" />
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="Amount" Title="DKP per unit" />
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="Quantity" Title="Qty per player" />
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="Total" Title="Total DKP" />
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="Reason" Title="Reason" />
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="Comment" Title="Member comment" />
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="CreatedAtUtc" Title="Created"><Template Context="request">@request.CreatedAtUtc.ToLocalTime().ToString("g")</Template></RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="ReviewRow" Property="Status" Title="Status"><Template Context="request"><RadzenBadge Text="@request.Status.ToString()" BadgeStyle="@StatusStyle(request.Status)" /></Template></RadzenDataGridColumn>
+                    <RadzenDataGridColumn TItem="ReviewRow" Title="Actions" Sortable="false" Filterable="false">
                         <Template Context="request">
                             @if (request.Status == DkpAwardRequestStatus.Pending)
                             {
@@ -52,22 +71,50 @@
 </RadzenStack>
 
 @code {
-    private IReadOnlyList<DkpAwardRequestDto>? requests;
+    private IReadOnlyList<ReviewRow>? requests;
     private bool loading = true;
     private bool busy;
     private static BadgeStyle StatusStyle(DkpAwardRequestStatus status) => status switch { DkpAwardRequestStatus.Approved => BadgeStyle.Success, DkpAwardRequestStatus.Rejected => BadgeStyle.Danger, DkpAwardRequestStatus.Cancelled => BadgeStyle.Light, _ => BadgeStyle.Warning };
     protected override async Task OnInitializedAsync() { try { await ReloadAsync(); } catch (Exception exception) { NotificationService.Notify(NotificationSeverity.Error, "Unable to load DKP requests", exception.Message); } finally { loading = false; } }
-    private async Task ReloadAsync() => requests = await RequestQueries.GetAllRequestsAsync();
-    private async Task ApproveAsync(DkpAwardRequestDto request)
+    private sealed record ReviewRow(Guid Id, IReadOnlyList<DkpAwardRequestDto> Players)
+    {
+        private DkpAwardRequestDto First => Players[0];
+        public string DiscordName => string.Join(", ", Players.Select(x => x.DiscordName));
+        public string MainCharacter => string.Join(", ", Players.Select(x => x.MainCharacter));
+        public string PresetName => First.PresetName;
+        public int Amount => First.Amount;
+        public int Quantity => First.Quantity;
+        public long Total => (long)Amount * Quantity * Players.Count;
+        public string Reason => First.Reason;
+        public string? Comment => First.Comment;
+        public string? ReviewComment => First.ReviewComment;
+        public DkpAwardRequestStatus Status => First.Status;
+        public DateTime CreatedAtUtc => First.CreatedAtUtc;
+    }
+
+    private async Task ReloadAsync()
+    {
+        var rows = await RequestQueries.GetAllRequestsAsync();
+        // A cancelled participant stays in history, outside the group being reviewed.
+        requests = rows.GroupBy(r => (Id: r.RequestGroupId ?? r.Id, r.Status))
+            .Select(g => new ReviewRow(g.Key.Id, g.OrderBy(r => r.DiscordName).ToArray()))
+            .ToArray();
+    }
+    private async Task ApproveAsync(ReviewRow request)
     {
         if (busy || request.Status != DkpAwardRequestStatus.Pending) return;
-        if (await DialogService.Confirm($"Approve {request.Quantity} × {request.Amount} DKP for {request.DiscordName}?", "Approve DKP request") != true) return;
         busy = true;
-        try { await RequestCommands.ApproveAsync(request.Id, new ReviewDkpAwardRequestRequest(null)); NotificationService.Notify(NotificationSeverity.Success, "Request approved", $"{request.Quantity * request.Amount} DKP was awarded to {request.DiscordName}."); await ReloadAsync(); }
+        try
+        {
+            if (await DialogService.Confirm($"Approve {request.Quantity} × {request.Amount} DKP per player for {request.DiscordName} ({request.Total} DKP in total)?", "Approve DKP request") != true) return;
+            await RequestCommands.ApproveAsync(request.Id, new ReviewDkpAwardRequestRequest(null));
+            NotificationService.Notify(NotificationSeverity.Success, "Request approved", "DKP was awarded to the remaining participants.");
+            await MutationFeedback.RefreshAsync(ReloadAsync, NotificationService);
+        }
         catch (Exception exception) { NotificationService.Notify(NotificationSeverity.Error, "Unable to approve request", exception.Message); }
         finally { busy = false; }
     }
-    private async Task RejectAsync(DkpAwardRequestDto request)
+    private async Task RejectAsync(ReviewRow request)
     {
         if (busy || request.Status != DkpAwardRequestStatus.Pending) return;
         busy = true;
@@ -75,7 +122,7 @@
         {
             var comment = await DialogService.OpenAsync<DkpAwardReviewDialog>("Reject DKP request", new Dictionary<string, object> { ["Title"] = "Reject DKP request", ["Description"] = $"Reject the request from {request.DiscordName} for {request.PresetName}.", ["ConfirmText"] = "Reject", ["ButtonStyle"] = ButtonStyle.Danger });
             if (comment is not DkpAwardReviewDialog.DkpAwardReviewDialogResult result) return;
-            await RequestCommands.RejectAsync(request.Id, new ReviewDkpAwardRequestRequest(result.Comment)); NotificationService.Notify(NotificationSeverity.Success, "Request rejected", "The DKP request was rejected."); await ReloadAsync();
+            await RequestCommands.RejectAsync(request.Id, new ReviewDkpAwardRequestRequest(result.Comment)); NotificationService.Notify(NotificationSeverity.Success, "Request rejected", "The DKP request was rejected."); await MutationFeedback.RefreshAsync(ReloadAsync, NotificationService);
         }
         catch (Exception exception) { NotificationService.Notify(NotificationSeverity.Error, "Unable to reject request", exception.Message); }
         finally { busy = false; }

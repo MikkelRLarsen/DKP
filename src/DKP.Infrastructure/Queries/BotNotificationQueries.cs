@@ -20,7 +20,9 @@ public sealed class BotNotificationQueries(IDbContextFactory<Persistence.DkpDbCo
                     ? includeForumEdits
                     : target == "dm" ? x.RecipientDiscordUserId != null : target == "channel" ? x.RecipientDiscordUserId == null : true) &&
                 (x.NotificationType != "DkpAwardRequestReviewed" || x.RecipientDiscordUserId == null || db.Users.Any(user => user.DiscordId == x.RecipientDiscordUserId && user.ReviewNotificationsEnabled)) &&
-                ((x.SentAtUtc == null && x.DeleteRequestedAtUtc == null) || (x.SentAtUtc != null && x.DeleteRequestedAtUtc != null && x.DeletedAtUtc == null && x.DiscordMessageId != null)))
+                ((x.SentAtUtc == null && x.DeleteRequestedAtUtc == null) ||
+                 // A queued edit clears SentAtUtc while retaining the existing message ID.
+                 (x.DeleteRequestedAtUtc != null && x.DeletedAtUtc == null && x.DiscordMessageId != null)))
             .OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id).Take(limit).ToArrayAsync(ct);
         foreach (var row in rows) row.Claim(now, until);
         await db.SaveChangesAsync(ct);

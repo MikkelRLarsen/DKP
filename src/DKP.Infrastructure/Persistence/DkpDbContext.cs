@@ -92,6 +92,7 @@ public sealed class DkpDbContext(DbContextOptions<DkpDbContext> options) : DbCon
             e.Property(x => x.Comment).HasMaxLength(500);
             e.Property(x => x.ReviewComment).HasMaxLength(500);
             e.Property(x => x.DkpEventIdsJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.RequestGroupId, x.UserId }).IsUnique().HasFilter("\"RequestGroupId\" IS NOT NULL");
             e.HasIndex(x => new { x.UserId, x.PresetId, x.Status });
             e.HasIndex(x => new { x.UserId, x.AchievementId }).IsUnique().HasFilter("\"Status\" = 'Pending'");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);

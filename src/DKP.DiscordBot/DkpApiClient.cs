@@ -41,8 +41,15 @@ public sealed class DkpApiClient(HttpClient httpClient, DiscordBotSettings setti
     public Task<IReadOnlyList<BotDkpSourceDto>?> GetDkpSourcesAsync(string discordUserId, CancellationToken cancellationToken)
         => SendShopAsync<IReadOnlyList<BotDkpSourceDto>>(HttpMethod.Get, "/api/bot/dkp/sources", discordUserId, null, cancellationToken);
 
-    public Task<IReadOnlyList<BotAwardRequestDto>?> RequestDkpAsync(string discordUserId, Guid presetId, int quantity, IReadOnlyList<string>? targetDiscordIds, string? comment, CancellationToken cancellationToken)
-        => SendShopAsync<IReadOnlyList<BotAwardRequestDto>>(HttpMethod.Post, targetDiscordIds is { Count: > 0 } ? "/api/bot/dkp/requests/multi" : "/api/bot/dkp/requests", discordUserId, new BotDkpRequestInput(presetId, quantity, targetDiscordIds, comment), cancellationToken);
+    public async Task<(IReadOnlyList<BotAwardRequestDto>? Requests, string? Error)> RequestDkpAsync(
+        string discordUserId, Guid presetId, int quantity, IReadOnlyList<string> targetDiscordIds, string? comment, CancellationToken cancellationToken)
+    {
+        string? error = null;
+        var path = targetDiscordIds.Count > 0 ? "/api/bot/dkp/requests/multi" : "/api/bot/dkp/requests";
+        var requests = await SendShopAsync<IReadOnlyList<BotAwardRequestDto>>(HttpMethod.Post, path, discordUserId,
+            new BotDkpRequestInput(presetId, quantity, targetDiscordIds, comment), cancellationToken, message => error = message);
+        return (requests, error);
+    }
 
     public async Task<bool> CancelDkpRequestAsync(string discordUserId, Guid requestId, CancellationToken cancellationToken)
         => await SendShopAsync<object>(HttpMethod.Delete, $"/api/bot/dkp/requests/{requestId:D}", discordUserId, null, cancellationToken) is not null;
@@ -153,7 +160,8 @@ public sealed class DkpApiClient(HttpClient httpClient, DiscordBotSettings setti
     public Task<IReadOnlyList<BotAwardRequestDto>?> RequestAchievementForUsersAsync(string discordUserId, Guid achievementId, IReadOnlyList<string> targetDiscordIds, string? comment, CancellationToken cancellationToken)
         => SendShopAsync<IReadOnlyList<BotAwardRequestDto>>(HttpMethod.Post, "/api/bot/achievements/requests/multi", discordUserId, new MultiAchievementRequestInput(achievementId, targetDiscordIds, comment), cancellationToken);
 
-    private async Task<T?> SendShopAsync<T>(HttpMethod method, string path, string discordUserId, object? body, CancellationToken cancellationToken)
+    private async Task<T?> SendShopAsync<T>(HttpMethod method, string path, string discordUserId, object? body, CancellationToken cancellationToken,
+        Action<string>? validationFailed = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(settings.ApiBaseUrl, path));
         request.Headers.Add("X-DKP-Bot-Secret", settings.ApiSecret);
@@ -166,6 +174,14 @@ public sealed class DkpApiClient(HttpClient httpClient, DiscordBotSettings setti
             if (!response.IsSuccessStatusCode)
             {
                 var error = await response.Content.ReadAsStringAsync(cancellationToken);
+                if (validationFailed is not null && response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)
+                {
+                    using var document = JsonDocument.Parse(error);
+                    if (document.RootElement is { ValueKind: JsonValueKind.Object } root &&
+                        root.TryGetProperty("error", out var message) && message.ValueKind == JsonValueKind.String &&
+                        message.GetString() is { Length: > 0 and <= 500 } detail)
+                        validationFailed(detail);
+                }
                 logger.LogWarning("DKP shop API request failed with status {StatusCode}: {Error}", response.StatusCode, error.Length > 500 ? error[..500] : error);
                 return default;
             }
@@ -311,7 +327,7 @@ public sealed record NotificationSentInput(ulong MessageId);
 public sealed record BotAchievementOverviewDto(IReadOnlyList<BotAchievementDefinitionDto> Definitions, IReadOnlyList<BotUserAchievementDto> UserAchievements, IReadOnlyList<BotAwardRequestDto> Requests);
 public sealed record BotAchievementDefinitionDto(Guid Id, string Key, string Name, string Description, int DkpAmount, bool IsActive);
 public sealed record BotUserAchievementDto(Guid Id, Guid UserId, string DiscordName, Guid AchievementId, string AchievementName, int DkpAmount, bool IsActive, DateTime GrantedAtUtc, DateTime? RevokedAtUtc);
-public sealed record BotAwardRequestDto(Guid Id, Guid UserId, string DiscordName, string? MainCharacter, Guid? PresetId, Guid? AchievementId, string PresetName, int Amount, int Quantity, string Reason, string? Comment, int Status, DateTime CreatedAtUtc, DateTime? ReviewedAtUtc, string? ReviewedByDiscordName, string? ReviewComment, IReadOnlyList<Guid> DkpEventIds)
+public sealed record BotAwardRequestDto(Guid Id, Guid UserId, string DiscordName, string? MainCharacter, Guid? PresetId, Guid? AchievementId, string PresetName, int Amount, int Quantity, string Reason, string? Comment, int Status, DateTime CreatedAtUtc, DateTime? ReviewedAtUtc, string? ReviewedByDiscordName, string? ReviewComment, IReadOnlyList<Guid> DkpEventIds, Guid? RequestGroupId = null)
 {
     public bool IsPending => Status == 0;
     public string StatusName => Status switch { 0 => "Pending", 1 => "Approved", 2 => "Rejected", 3 => "Cancelled", _ => "Unknown" };

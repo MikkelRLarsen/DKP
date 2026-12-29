@@ -8,17 +8,16 @@ public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
     private const string HelpMessage = """
         🤖 **DKP Bot Help**
 
-        The bot gives guild members access to common DKP features directly in Discord. You can manage characters, view DKP, request repeatable DKP and achievements, claim Bulletin Board items, buy shop items and view your purchases.
+        Manage characters, earn DKP and buy shop items directly in Discord.
 
         **Getting started**
         1. Open <https://wowforever.blasterinos.dk/> and log in with Discord, or run `/account create`.
-        2. Create your characters with `/characters create`.
-        3. Choose your main with `/characters main`.
+        2. Run `/characters import` and authorize Battle.net. Select your WoW Forever characters and optionally choose a main.
 
         **Characters**
         `/characters list` – See your characters.
-        `/characters create` – Create a character.
-        `/characters import` – Import your WoW Forever characters from Battle.net.
+        `/characters create` – Add a character manually.
+        `/characters import` – Import characters or check for new WoW Forever alts.
         `/characters edit` – Edit one of your characters.
         `/characters main` – Choose your main character.
         `/characters delete` – Delete one of your characters.
@@ -28,7 +27,9 @@ public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
         `/dkp history` – See your DKP history.
         `/dkp sources` – See available repeatable DKP sources.
         `/dkp request` – Request DKP from a source.
+        `/dkp request-many` – Request for a group, or press **Request DKP** on a post to select players, quantity and a comment.
         `/dkp requests` – See your DKP requests.
+        `/dkp cancel` – Cancel your own request or leave a pending group.
 
         **Notifications**
         `/notifications toggle` – Toggle private review notifications on or off.

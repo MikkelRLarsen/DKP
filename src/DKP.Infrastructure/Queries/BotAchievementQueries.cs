@@ -33,7 +33,7 @@ public sealed class BotAchievementQueries(IDbContextFactory<DkpDbContext> factor
             var main = user.Characters.FirstOrDefault(x => x.IsMain);
             return new DkpAwardRequestDto(row.Id, row.UserId, user.DiscordName, main is null ? null : $"{main.FirstName} {main.LastName}", row.PresetId, row.AchievementId,
                 achievement?.Name ?? preset?.Name ?? "Unknown source", achievement?.DkpAmount ?? preset?.Amount ?? 0, row.Quantity,
-                achievement?.Description ?? preset?.Reason ?? string.Empty, row.Comment, ToStatus(row.Status), row.CreatedAtUtc, row.ReviewedAtUtc, null, row.ReviewComment, row.DkpEventIds);
+                achievement?.Description ?? preset?.Reason ?? string.Empty, row.Comment, ToStatus(row.Status), row.CreatedAtUtc, row.ReviewedAtUtc, null, row.ReviewComment, row.DkpEventIds, row.RequestGroupId);
         }).ToArray();
         return new BotAchievementOverviewDto(definitions, achievementDtos, requestDtos);
     }

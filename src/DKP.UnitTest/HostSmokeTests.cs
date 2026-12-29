@@ -2,7 +2,6 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
-using DKP.Blazor;
 using DKP.Facade.Commands;
 using DKP.Facade.Contracts;
 using DKP.Facade.Queries;
@@ -120,6 +119,35 @@ public sealed class HostSmokeTests : DatabaseTest
     }
 
     [Fact]
+    public async Task Bot_group_request_shows_once_in_admin_and_reviews_all_players()
+    {
+        var preset = await As("officer").Presets.CreateAsync(new("Group raid", 10, "Attendance", 3));
+        await using var host = new SmokeHost(ConnectionString);
+        using var client = host.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        var settings = new DiscordBot.DiscordBotSettings("", 1, 2, client.BaseAddress!, "test-bot-secret", null, null, "forum", null, null, null, null, null);
+        var api = new DiscordBot.DkpApiClient(client, settings, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordBot.DkpApiClient>.Instance);
+        var (created, error) = await api.RequestDkpAsync("member", preset.Id, 2, ["other"], "Two runs", default);
+        Assert.Null(error);
+        Assert.Equal(2, created!.Count);
+        var group = created[0].RequestGroupId!.Value;
+        var rejected = await api.RequestDkpAsync("officer", preset.Id, 2, ["other"], null, default);
+        Assert.Contains("Other Discord", rejected.Error);
+        var pending = await api.GetPendingAwardRequestsAsync("officer", default);
+        Assert.Equal(2, pending!.Count);
+        Assert.All(pending, r => Assert.Equal(group, r.RequestGroupId));
+        using var officer = host.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        officer.DefaultRequestHeaders.Add("X-Test-User", "officer");
+        var page = await officer.GetStringAsync("/admin/dkp-requests");
+        Assert.Contains("Group of 2", page);
+        Assert.Contains("Other Discord", page);
+        Assert.Contains("Member Discord", page);
+        Assert.False(await api.ApproveAwardRequestAsync("member", group, null, default));
+        Assert.True(await api.ApproveAwardRequestAsync("officer", group, null, default));
+        Assert.Equal(20, await BalanceAsync(Member.Id));
+        Assert.Equal(20, await BalanceAsync(Other.Id));
+    }
+
+    [Fact]
     public async Task Bot_health_requires_the_configured_service_secret()
     {
         await using var host = new SmokeHost(ConnectionString);
@@ -168,7 +196,7 @@ public sealed class HostSmokeTests : DatabaseTest
         Assert.Null(blocked.Principal);
     }
 
-    private sealed class SmokeHost(string connection, bool battleNet = false) : WebApplicationFactory<Program>
+    private sealed class SmokeHost(string connection, bool battleNet = false) : WebApplicationFactory<DKP.Blazor.Program>
     {
         protected override IHost CreateHost(IHostBuilder builder)
         {

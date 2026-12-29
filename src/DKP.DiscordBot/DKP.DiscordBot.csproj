@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="DKP.UnitTest" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

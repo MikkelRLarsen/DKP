@@ -36,7 +36,7 @@ public sealed class BotAwardRequestQueries(IDbContextFactory<DkpDbContext> facto
                 main is null ? null : $"{main.FirstName} {main.LastName}", row.PresetId, row.AchievementId,
                 achievement?.Name ?? preset?.Name ?? "Unknown source", achievement?.DkpAmount ?? preset?.Amount ?? 0,
                 row.Quantity, achievement?.Description ?? preset?.Reason ?? string.Empty, row.Comment,
-                DKP.Facade.Contracts.DkpAwardRequestStatus.Pending, row.CreatedAtUtc, null, null, null, row.DkpEventIds);
+                DKP.Facade.Contracts.DkpAwardRequestStatus.Pending, row.CreatedAtUtc, null, null, null, row.DkpEventIds, row.RequestGroupId);
         }).ToArray();
     }
 }

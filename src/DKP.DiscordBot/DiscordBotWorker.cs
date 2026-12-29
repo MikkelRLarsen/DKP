@@ -4,6 +4,7 @@ using Discord;
 using Discord.Interactions;
 using Discord.Rest;
 using Discord.WebSocket;
+using DKP.DiscordBot.modules;
 
 namespace DKP.DiscordBot;
 
@@ -117,6 +118,7 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
                                             {
                                                 properties.Content = content;
                                                 properties.Components = components;
+                                                properties.AllowedMentions = AllowedMentions.None;
                                             });
                                             message = existingUserMessage;
                                         }
@@ -526,6 +528,8 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
             }
             if (notificationType == "DkpAwardRequestCreated")
             {
+                if (root.TryGetProperty("Participants", out var players) && players.ValueKind == JsonValueKind.Array)
+                    return FormatGroupRequest(root, dkpCommandId);
                 var requestKind = Safe(GetString(root, "Kind") ?? "DKP");
                 var icon = requestKind.Equals("Achievement", StringComparison.OrdinalIgnoreCase) ? "🏆" : "💰";
                 var requestUser = Safe(GetString(root, "UserName") ?? "Unknown user");
@@ -777,6 +781,25 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
             limits.Add($"{label}: **{amount}**");
     }
 
+    internal static string FormatGroupRequest(JsonElement root, ulong? commandId)
+    {
+        static string Clip(string value, int length) =>
+            value.Length <= length ? value : value[..(char.IsHighSurrogate(value[length - 2]) ? length - 2 : length - 1)] + "…";
+
+        var players = root.GetProperty("Participants").EnumerateArray()
+            .Select(p => Clip(Safe(GetString(p, "UserName") ?? "Unknown member"), 36)).ToArray();
+        var quantity = root.GetProperty("Quantity").GetInt32();
+        var perPlayer = (long)root.GetProperty("Amount").GetInt32() * quantity;
+        var command = commandId.HasValue ? $"</dkp review:{commandId}>" : "`/dkp review`";
+        var text = $"💰 **NEW GROUP DKP REQUEST**\nSource: **{Clip(Safe(GetString(root, "SourceName")), 128)}**" +
+            $"\nRequested by: **{Clip(Safe(GetString(root, "UserName")), 36)}**" +
+            $"\nPlayers ({players.Length}): {string.Join(", ", players)}" +
+            $"\nQuantity per player: **{quantity}**\nDKP per player: **{perPlayer}**\nTotal: **{perPlayer * players.Length} DKP**" +
+            $"\nReview all remaining players with {command} or press **Review DKP Request**.";
+        var comment = Safe(GetString(root, "Comment"));
+        return comment.Length == 0 ? text : Clip($"{text}\nComment: {comment}", 2000);
+    }
+
     private static string Safe(string? value)
         => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Replace("@", "@\u200b", StringComparison.Ordinal);
 
@@ -822,6 +845,12 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
     private async Task HandleInteractionAsync(SocketInteraction interaction)
     {
         if (interactions is null || services is null || client is null) return;
+        if (interaction is SocketModal modal && modal.Data.CustomId.StartsWith(DkpRequestModal.Prefix, StringComparison.Ordinal))
+        {
+            // Handle this dynamic form once, before InteractionService binds its fields.
+            _ = DkpRequestModal.HandleAsync(modal, api, logger);
+            return;
+        }
         var context = new SocketInteractionContext(client, interaction);
         try { await interactions.ExecuteCommandAsync(context, services); }
         catch (Exception exception) { logger.LogError(exception, "Discord interaction failed."); }

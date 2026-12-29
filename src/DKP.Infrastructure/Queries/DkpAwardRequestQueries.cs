@@ -39,7 +39,7 @@ public sealed class DkpAwardRequestQueries(QuerySession session) : IDkpAwardRequ
             var achievement = row.AchievementId is Guid achievementId ? achievements[achievementId] : null;
             var reviewer = row.ReviewedByUserId is Guid reviewerId && users.TryGetValue(reviewerId, out var reviewerUser) ? reviewerUser.DiscordName : null;
             var main = user.Characters.FirstOrDefault(x => x.IsMain);
-            return new DkpAwardRequestDto(row.Id, row.UserId, user.DiscordName, main is null ? null : $"{main.FirstName} {main.LastName}", row.PresetId, row.AchievementId, achievement?.Name ?? preset!.Name, achievement?.DkpAmount ?? preset!.Amount, row.Quantity, achievement?.Description ?? preset!.Reason, row.Comment, ToStatus(row.Status), row.CreatedAtUtc, row.ReviewedAtUtc, reviewer, row.ReviewComment, row.DkpEventIds);
+            return new DkpAwardRequestDto(row.Id, row.UserId, user.DiscordName, main is null ? null : $"{main.FirstName} {main.LastName}", row.PresetId, row.AchievementId, achievement?.Name ?? preset!.Name, achievement?.DkpAmount ?? preset!.Amount, row.Quantity, achievement?.Description ?? preset!.Reason, row.Comment, ToStatus(row.Status), row.CreatedAtUtc, row.ReviewedAtUtc, reviewer, row.ReviewComment, row.DkpEventIds, row.RequestGroupId);
         }).ToArray();
     }
 

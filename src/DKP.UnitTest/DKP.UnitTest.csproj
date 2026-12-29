@@ -11,6 +11,7 @@
     <ProjectReference Include="..\DKP.Domain\DKP.Domain.csproj" />
     <ProjectReference Include="..\DKP.Infrastructure\DKP.Infrastructure.csproj" />
     <ProjectReference Include="..\DKP.Blazor\DKP.Blazor.csproj" />
+    <ProjectReference Include="..\DKP.DiscordBot\DKP.DiscordBot.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

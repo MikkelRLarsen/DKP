@@ -185,7 +185,7 @@ public sealed class DkpRequestAutocompleteHandler : AutocompleteHandler
             .Where(x => x.PresetId is not null && x.IsPending)
             .Where(x => string.IsNullOrWhiteSpace(input) || x.PresetName.Contains(input, StringComparison.OrdinalIgnoreCase))
             .Take(25)
-            .Select(x => new AutocompleteResult(Shorten($"{x.PresetName} x{x.Quantity} ({x.Amount} DKP)"), x.Id.ToString("D")))
+            .Select(x => new AutocompleteResult(Shorten($"{(x.RequestGroupId.HasValue ? "Group · " : "")}{x.PresetName} x{x.Quantity} ({x.Amount} DKP)"), x.Id.ToString("D")))
             .ToArray();
         return AutocompletionResult.FromSuccess(suggestions);
     }
@@ -202,9 +202,17 @@ public sealed class BotAwardRequestAutocompleteHandler : AutocompleteHandler
         if (requests is null) return AutocompletionResult.FromSuccess([]);
         var input = interaction.Data.Current.Value?.ToString() ?? string.Empty;
         var suggestions = requests
-            .Where(x => string.IsNullOrWhiteSpace(input) || x.PresetName.Contains(input, StringComparison.OrdinalIgnoreCase) || x.DiscordName.Contains(input, StringComparison.OrdinalIgnoreCase) || (x.MainCharacter?.Contains(input, StringComparison.OrdinalIgnoreCase) ?? false))
+            .GroupBy(x => x.RequestGroupId ?? x.Id)
+            .Where(g => g.Any(x => string.IsNullOrWhiteSpace(input) || x.PresetName.Contains(input, StringComparison.OrdinalIgnoreCase) || x.DiscordName.Contains(input, StringComparison.OrdinalIgnoreCase) || (x.MainCharacter?.Contains(input, StringComparison.OrdinalIgnoreCase) ?? false)))
             .Take(25)
-            .Select(x => new AutocompleteResult(Shorten($"{x.DiscordName} - {x.PresetName} x{x.Quantity}"), x.Id.ToString("D")))
+            .Select(g =>
+            {
+                var first = g.First();
+                var label = first.RequestGroupId.HasValue
+                    ? $"Group ({g.Count()}) · {first.PresetName} x{first.Quantity} · {string.Join(", ", g.Select(x => x.DiscordName))}"
+                    : $"{first.DiscordName} - {first.PresetName} x{first.Quantity}";
+                return new AutocompleteResult(Shorten(label), g.Key.ToString("D"));
+            })
             .ToArray();
         return AutocompletionResult.FromSuccess(suggestions);
     }

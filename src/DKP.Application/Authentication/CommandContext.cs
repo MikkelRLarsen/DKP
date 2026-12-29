@@ -24,9 +24,12 @@ public sealed class CommandContext(ICurrentUser currentUser, IUserRepository use
             return await action(actor);
         }, ct);
     }
+    public async Task<User> FindExistingUserAsync(Guid userId, CancellationToken ct)
+        => await users.FindByIdAsync(userId, ct) ?? throw new KeyNotFoundException($"Player {userId} does not exist.");
+
     public async Task<User> TargetAsync(Guid userId, CancellationToken ct)
     {
-        var user = await users.FindByIdAsync(userId, ct) ?? throw new KeyNotFoundException($"Player {userId} does not exist.");
+        var user = await FindExistingUserAsync(userId, ct);
         if (user.IsBlocked) throw new InvalidOperationException($"{user.DiscordName} is blocked.");
         return user;
     }

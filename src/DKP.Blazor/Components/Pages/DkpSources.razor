@@ -83,7 +83,15 @@ else
             {
                 <RadzenDataGrid Data="@requests" TItem="DkpAwardRequestDto" AllowPaging="true" PageSize="10" AllowSorting="true" EmptyText="No requests found." Style="margin-top: 1rem;">
                     <Columns>
-                        <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="PresetName" Title="Source" />
+                        <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="PresetName" Title="Source">
+                            <Template Context="row">
+                                @row.PresetName
+                                @if (row.RequestGroupId.HasValue)
+                                {
+                                    <RadzenBadge Text="Group" BadgeStyle="BadgeStyle.Info" />
+                                }
+                            </Template>
+                        </RadzenDataGridColumn>
                         <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Amount" Title="DKP" />
                         <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="Quantity" Title="Quantity" />
                         <RadzenDataGridColumn TItem="DkpAwardRequestDto" Property="CreatedAtUtc" Title="Created">
@@ -163,7 +171,10 @@ else
     private async Task CancelAsync(DkpAwardRequestDto request)
     {
         if (busy) return;
-        if (await DialogService.Confirm($"Cancel your request for {request.PresetName}?", "Cancel request") != true) return;
+        var question = request.RequestGroupId.HasValue
+            ? $"Leave the group request for {request.PresetName}? Other players will stay in the group."
+            : $"Cancel your request for {request.PresetName}?";
+        if (await DialogService.Confirm(question, "Cancel request") != true) return;
         busy = true;
         try
         {

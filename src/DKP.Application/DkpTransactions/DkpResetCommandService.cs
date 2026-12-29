@@ -1,5 +1,6 @@
 using DKP.Application.Authentication;
 using DKP.Application.Bulletins;
+using DKP.Application.DkpAwardRequests;
 using DKP.Application.Persistence;
 using DKP.Facade.Commands;
 using DKP.Facade.Contracts;
@@ -19,6 +20,8 @@ public sealed class DkpResetCommandService(CommandContext context, IDkpResetRepo
             if (current is null || current.Preview.Balance < 0 || current.Preview != expected) return false;
 
             var now = time.GetUtcNow().UtcDateTime;
+            foreach (var request in await resets.GetPendingGroupRequestsAsync(actor.Id, ct))
+                await RequestNotificationFactory.UpdateAfterCancellationAsync(request, outbox, now, ct);
             var affectedItems = await resets.DeleteProgressAsync(actor, now, ct);
             // Start the new stream with only the outstanding portion of each Officer penalty.
             foreach (var penalty in current.ActiveModifiers)

@@ -34,6 +34,7 @@ public sealed class BotAchievementRequestCommandService(
         {
             var user = await ActiveUserAsync(discordId, ct);
             var request = await requests.FindAsync(requestId, ct) ?? throw new KeyNotFoundException("DKP request not found.");
+            if (request.AchievementId is null) throw new KeyNotFoundException("Achievement request not found.");
             if (request.UserId != user.Id) throw new UnauthorizedAccessException("You can only cancel your own request.");
             var now = time.GetUtcNow().UtcDateTime;
             request.Cancel(now);

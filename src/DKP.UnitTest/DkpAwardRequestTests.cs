@@ -46,11 +46,12 @@ public sealed class DkpAwardRequestTests : DatabaseTest
     }
 
     [Fact]
-    public async Task Duplicate_pending_request_and_member_review_are_rejected()
+    public async Task Pending_requests_share_the_limit_and_members_cannot_review()
     {
         var preset = await As("officer").Presets.CreateAsync(new("Once", 10, "Once", 2));
         var request = await As("member").AwardRequests.CreateAsync(new(preset.Id, 1, null));
 
+        await As("member").AwardRequests.CreateAsync(new(preset.Id, 1, null));
         await Assert.ThrowsAsync<InvalidOperationException>(() => As("member").AwardRequests.CreateAsync(new(preset.Id, 1, null)));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => As("member").AwardRequests.ApproveAsync(request.Id, new(null)));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => As("member").AwardRequests.RejectAsync(request.Id, new("No")));

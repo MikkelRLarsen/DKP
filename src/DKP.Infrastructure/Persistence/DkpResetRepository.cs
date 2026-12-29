@@ -10,6 +10,11 @@ public sealed class DkpResetRepository(CommandUnitOfWork session) : IDkpResetRep
     public Task<DkpResetSnapshot?> GetSnapshotAsync(Guid userId, CancellationToken ct)
         => ReadModels.ResetSnapshotAsync(session.Db, userId, ct);
 
+    public async Task<IReadOnlyList<DkpAwardRequest>> GetPendingGroupRequestsAsync(Guid userId, CancellationToken ct)
+        => await session.Db.DkpAwardRequests.AsNoTracking()
+            .Where(r => r.UserId == userId && r.RequestGroupId != null && r.Status == DkpAwardRequestStatus.Pending)
+            .ToArrayAsync(ct);
+
     public async Task<IReadOnlyList<BulletinItem>> DeleteProgressAsync(User user, DateTime now, CancellationToken ct)
     {
         var db = session.Db;

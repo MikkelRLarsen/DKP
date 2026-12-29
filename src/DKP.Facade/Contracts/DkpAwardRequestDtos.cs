@@ -28,4 +28,5 @@ public sealed record DkpAwardRequestDto(
     DateTime? ReviewedAtUtc,
     string? ReviewedByDiscordName,
     string? ReviewComment,
-    IReadOnlyList<Guid> DkpEventIds);
+    IReadOnlyList<Guid> DkpEventIds,
+    Guid? RequestGroupId = null);

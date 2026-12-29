@@ -405,13 +405,18 @@ Planlagte commands:
 
 - `/dkp sources` viser aktive presets, beløb, årsag og resterende anvendelser.
 - `/dkp request` opretter en request for initiatoren.
-- `/dkp request-many` opretter requests for initiatoren og flere taggede spillere.
+- `/dkp request-many` samler initiatoren og de taggede spillere i én gruppe.
+- **Request DKP** i Repeatable DKP åbner en formular med antal pr. spiller, op til 25 ekstra deltagere og en valgfri kommentar på højst 500 tegn. Afsenderen er altid med. Et tomt spillervalg giver en personlig anmodning.
 - `/dkp requests` viser egne pending, approved, rejected og cancelled requests.
 - `/dkp cancel` annullerer egne pending requests.
 
-Multi-player-flowet skal deduplikere initiator og taggede Discord IDs, validere alle brugere, kontrollere aktivt preset, pending duplicates, quantity og lifetime-limit før nogen request gemmes. Alle requests oprettes atomisk, så én fejl giver rollback for hele gruppen. Botten må ikke uddele DKP direkte; Officer-godkendelse genvaliderer preset usage og event-store.
+Formularen starter på 1 og viser op til 25 af afsenderens resterende anvendelser efter pending requests. Ubegrænsede presets viser 1–10. Serveren fjerner dubletter og kontrollerer alle deltageres konto og grænser. Hele gruppen gemmes i én transaktion med én personlig række pr. spiller og et fælles `RequestGroupId`.
 
-Implementeret med API-flow, preset-listing, én request, multi-user requests, deduplikering, blocked/unknown users, pending duplicates, limit-validering og rollback uden partial requests.
+Officer-kanalen får ét opslag. **Review DKP Request**, `/dkp review` og `/admin/dkp-requests` behandler alle resterende deltagere samlet. Ved godkendelse genkontrolleres roller, konti, preset og forbrug i samme transaktion som DKP-events. Hver deltager får sin egen afgørelse og ved godkendelse sin nye saldo, hvis private notifikationer er slået til.
+
+Annullering eller personligt reset fjerner kun den berørte spiller fra gruppen. Opslaget opdateres med de resterende spillere og fjernes efter sidste annullering eller afgørelse. Ældre anmodninger uden gruppe-ID behandles individuelt.
+
+Ved udrulning opdateres webappen med EF-migrationen `GroupDkpRequests` først og derefter botten. Test formularen i stage med både tomt spillervalg og flere deltagere.
 
 ### Slice B7 – Discord request-notifikationer
 

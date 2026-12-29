@@ -14,10 +14,12 @@ public sealed class DkpAwardRequest
 {
     private DkpAwardRequest() { }
 
-    public DkpAwardRequest(Guid userId, Guid? presetId, Guid? achievementId, int quantity, string? comment, DateTime now)
+    public DkpAwardRequest(Guid userId, Guid? presetId, Guid? achievementId, int quantity, string? comment, DateTime now, Guid? requestGroupId = null)
     {
         if ((presetId is null) == (achievementId is null)) throw new ArgumentException("Exactly one request source is required.");
+        if (requestGroupId.HasValue && !presetId.HasValue) throw new ArgumentException("Only preset requests can be grouped.");
         Id = Guid.NewGuid();
+        RequestGroupId = requestGroupId;
         UserId = userId;
         PresetId = presetId;
         AchievementId = achievementId;
@@ -28,6 +30,7 @@ public sealed class DkpAwardRequest
     }
 
     public Guid Id { get; private set; }
+    public Guid? RequestGroupId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid? PresetId { get; private set; }
     public Guid? AchievementId { get; private set; }
