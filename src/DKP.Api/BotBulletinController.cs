@@ -20,7 +20,7 @@ public sealed class BotBulletinController(IBotServiceAuthenticator authenticator
     public async Task<IActionResult> ClaimAsync([FromBody] BotBulletinClaimRequest request, CancellationToken ct)
     {
         if (!TryGetDiscordId(out var discordId, out var failure)) return failure!;
-        try { return Ok(await commands.ClaimAsync(discordId!, request.BulletinItemId, request.Quantity, ct)); }
+        try { return Ok(await commands.ClaimAsync(discordId!, request.BulletinItemId, request.Quantity, ct, request.Comment)); }
         catch (ArgumentException e) { return BadRequest(new { error = e.Message }); }
         catch (KeyNotFoundException e) { return NotFound(new { error = e.Message }); }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
@@ -36,28 +36,30 @@ public sealed class BotBulletinController(IBotServiceAuthenticator authenticator
     }
 
     [HttpPost("claims/{claimId:guid}/approve")]
-    public async Task<IActionResult> ApproveAsync(Guid claimId, CancellationToken ct)
+    public async Task<IActionResult> ApproveAsync(Guid claimId, CancellationToken ct, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ReviewInput? input = null)
     {
         if (!TryGetDiscordId(out var discordId, out var failure)) return failure!;
         try
         {
-            await commands.ApproveAsync(discordId!, claimId, ct);
+            await commands.ApproveAsync(discordId!, claimId, ct, input?.Comment);
             return NoContent();
         }
+        catch (ArgumentException e) { return BadRequest(new { error = e.Message }); }
         catch (KeyNotFoundException e) { return NotFound(new { error = e.Message }); }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
         catch (InvalidOperationException e) { return Conflict(new { error = e.Message }); }
     }
 
     [HttpPost("claims/{claimId:guid}/deny")]
-    public async Task<IActionResult> DenyAsync(Guid claimId, CancellationToken ct)
+    public async Task<IActionResult> DenyAsync(Guid claimId, CancellationToken ct, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] ReviewInput? input = null)
     {
         if (!TryGetDiscordId(out var discordId, out var failure)) return failure!;
         try
         {
-            await commands.RejectAsync(discordId!, claimId, ct);
+            await commands.RejectAsync(discordId!, claimId, ct, input?.Comment);
             return NoContent();
         }
+        catch (ArgumentException e) { return BadRequest(new { error = e.Message }); }
         catch (KeyNotFoundException e) { return NotFound(new { error = e.Message }); }
         catch (UnauthorizedAccessException) { return Unauthorized(); }
         catch (InvalidOperationException e) { return Conflict(new { error = e.Message }); }
@@ -72,4 +74,4 @@ public sealed class BotBulletinController(IBotServiceAuthenticator authenticator
     }
 }
 
-public sealed record BotBulletinClaimRequest(Guid BulletinItemId, int Quantity);
+public sealed record BotBulletinClaimRequest(Guid BulletinItemId, int Quantity, string? Comment = null);

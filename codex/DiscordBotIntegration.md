@@ -455,6 +455,17 @@ Databaseoperationen må ikke fejle, hvis DM ikke kan leveres. Notifikationer sen
 
 Tests skal dække successful DM, DM-fejl uden rollback, retry, idempotency og korrekt tekst for approve, reject og refund.
 
+#### Discord-formularer for medlemmer og Officers
+
+Knapperne på eksisterende opslag åbner en privat formular. Slash-kommandoerne kan stadig bruges. Alle formularer har en valgfri kommentar på højst 500 tegn.
+
+- Achievement gælder én anmodning. Bulletin viser ledige antal og højst én ved unique per user.
+- Shop henter medlemmets resterende antal fra API'et, inklusive delte grænser og periodegrænser. Hvert valg viser den samlede pris. Begge antalmenuer har højst 25 valg pr. indsendelse.
+- Indsendelse gennemfører købet efter ny validering. Kommentaren gemmes på købseventet og vises i købshistorik og købsadministration. Der sendes ingen Officer-besked om køb. Ældre events uden kommentar understøttes uden migration.
+- Officer vælger eksplicit Approve eller Deny. API'et validerer rollen og anmodningens status. Ved begge udfald får hver deltager med aktive review-notifikationer en privat besked med Officerens kommentar. Ved godkendelse vises også den nye saldo.
+
+Botten behandler formularsvar direkte i `ActionForms` før almindelig command-dispatch. Den kvitterer privat inden API-kaldet og ignorerer genlevering af samme interaction-id i 15 minutter i den kørende proces.
+
 ### Slice B7b – Channel-notifikationer ved nye presets og achievements
 
 Status: Implementeret.

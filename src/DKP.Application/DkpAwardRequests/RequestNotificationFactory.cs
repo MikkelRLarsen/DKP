@@ -45,10 +45,13 @@ internal static class RequestNotificationFactory
     }
 
     public static DiscordNotificationOutbox CreateReview(DkpAwardRequest request, string recipientDiscordId, string userName, string sourceName, int amount, string kind, bool approved, int? newBalance, string? reviewComment, string reviewerName, DateTime now)
+        => CreateReview(request.Id, request.Quantity, recipientDiscordId, userName, sourceName, amount, kind, approved, newBalance, reviewComment, reviewerName, now);
+
+    public static DiscordNotificationOutbox CreateReview(Guid requestId, int quantity, string recipientDiscordId, string userName, string sourceName, int amount, string kind, bool approved, int? newBalance, string? reviewComment, string reviewerName, DateTime now)
     {
         var payload = JsonSerializer.Serialize(new RequestReviewNotificationPayload(
-            kind, userName, sourceName, amount, request.Quantity, approved ? "approved" : "rejected", newBalance, reviewComment, reviewerName, now));
-        return new DiscordNotificationOutbox("DkpAwardRequestReviewed", payload, now, request.Id, recipientDiscordId);
+            kind, userName, sourceName, amount, quantity, approved ? "approved" : "rejected", newBalance, reviewComment, reviewerName, now));
+        return new DiscordNotificationOutbox("DkpAwardRequestReviewed", payload, now, requestId, recipientDiscordId);
     }
 
     private sealed record Participant(Guid RequestId, string UserName);

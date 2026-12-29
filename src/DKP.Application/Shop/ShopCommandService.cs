@@ -94,7 +94,7 @@ public sealed class ShopCommandService(CommandContext context, IShopRepository c
 
     public Task<IReadOnlyList<ShopPurchaseDto>> PurchaseAsync(ShopPurchaseRequest request, CancellationToken ct = default)
         => context.ExecuteAsync<IReadOnlyList<ShopPurchaseDto>>([], false,
-            actor => PurchaseInsideTransactionAsync(actor, [actor.Id], request.ShopItemId, request.Quantity, ct), ct);
+            actor => PurchaseInsideTransactionAsync(actor, [actor.Id], request.ShopItemId, request.Quantity, ct, PurchasePlaced.NormalizeComment(request.Comment)), ct);
 
     public Task<IReadOnlyList<ShopPurchaseDto>> PurchaseForUsersAsync(AdminShopPurchaseRequest request, CancellationToken ct = default)
     {
@@ -103,7 +103,7 @@ public sealed class ShopCommandService(CommandContext context, IShopRepository c
             actor => PurchaseInsideTransactionAsync(actor, ids, request.ShopItemId, request.Quantity, ct), ct);
     }
 
-    private async Task<IReadOnlyList<ShopPurchaseDto>> PurchaseInsideTransactionAsync(User actor, Guid[] ids, Guid itemId, int quantity, CancellationToken ct)
+    private async Task<IReadOnlyList<ShopPurchaseDto>> PurchaseInsideTransactionAsync(User actor, Guid[] ids, Guid itemId, int quantity, CancellationToken ct, string? comment = null)
     {
         if (quantity <= 0) throw new ArgumentException("Quantity must be positive.");
         var item = await catalog.FindItemAsync(itemId, ct) ?? throw new KeyNotFoundException("Item not found.");
@@ -140,8 +140,8 @@ public sealed class ShopCommandService(CommandContext context, IShopRepository c
         {
             var purchaseId = Guid.NewGuid();
             await ledger.PostAsync(user.Id, actor.Id, operationId, now,
-                new PurchasePlaced(purchaseId, item.Id, item.Key, item.Name, quantity, item.Price, item.RollBonusValue), ct);
-            result.Add(new(purchaseId, user.Id, user.DiscordName, null, item.Id, item.Name, quantity, cost, now, null));
+                new PurchasePlaced(purchaseId, item.Id, item.Key, item.Name, quantity, item.Price, item.RollBonusValue, comment), ct);
+            result.Add(new(purchaseId, user.Id, user.DiscordName, null, item.Id, item.Name, quantity, cost, now, null, Comment: comment));
         }
         return result;
     }

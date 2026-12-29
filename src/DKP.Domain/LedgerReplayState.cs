@@ -153,6 +153,7 @@ public sealed class LedgerPurchaseState
         ShopItemId = purchase.ItemId;
         ItemKey = purchase.ItemKey;
         ItemName = purchase.ItemName;
+        Comment = purchase.Comment;
         Quantity = purchase.Quantity;
         UnitPrice = purchase.UnitPrice;
         TotalDkpCost = checked(purchase.Quantity * purchase.UnitPrice);
@@ -167,6 +168,7 @@ public sealed class LedgerPurchaseState
     public Guid ShopItemId { get; }
     public string ItemKey { get; }
     public string ItemName { get; }
+    public string? Comment { get; }
     public int Quantity { get; }
     public int UnitPrice { get; }
     public int TotalDkpCost { get; }

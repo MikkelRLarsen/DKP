@@ -129,7 +129,7 @@ public static class DependencyInjection
 		services.AddScoped<IBulletinQueries, BulletinQueries>();
 		services.AddScoped<IBulletinTemplateQueries, BulletinTemplateQueries>();
 		services.AddScoped<IBotBulletinQueries, BotBulletinQueries>();
-		services.AddScoped<IBotBulletinCommands, BotBulletinCommandService>();
+		services.AddScoped<IBotBulletinCommands, BulletinCommandService>();
 		services.AddScoped<IDiscordForumSectionQueries, DiscordForumSectionQueries>();
 		services.AddScoped<IDiscordForumSectionCommands, DiscordForumSectionCommands>();
 		services.AddScoped<IDiscordForumProvisionQueries, DiscordForumProvisionQueries>();

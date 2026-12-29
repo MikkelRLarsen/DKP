@@ -4,10 +4,11 @@ using DKP.Domain;
 using DKP.Facade.Commands;
 using DKP.Facade.Contracts;
 using System.Text.Json;
+using DKP.Application.DkpAwardRequests;
 
 namespace DKP.Application.Bulletins;
 
-public sealed class BulletinCommandService(CommandContext context, IBulletinRepository repository, IBulletinTemplateRepository templates, IEventLedgerRepository ledger, INotificationOutboxRepository outbox, TimeProvider time) : IBulletinCommands
+public sealed class BulletinCommandService(CommandContext context, IBulletinRepository repository, IBulletinTemplateRepository templates, IEventLedgerRepository ledger, INotificationOutboxRepository outbox, TimeProvider time) : IBulletinCommands, IBotBulletinCommands
 {
     public Task<BulletinItemDto> CreateItemAsync(CreateBulletinItemRequest input, CancellationToken ct = default) => context.ExecuteAsync([], true, async actor =>
     {
@@ -52,13 +53,20 @@ public sealed class BulletinCommandService(CommandContext context, IBulletinRepo
         return true;
     }, ct);
 
-    public Task<BulletinClaimDto> ClaimAsync(CreateBulletinClaimRequest input, CancellationToken ct = default) => context.ExecuteAsync([], false, async actor =>
+    public Task<BulletinClaimDto> ClaimAsync(CreateBulletinClaimRequest input, CancellationToken ct = default)
+        => context.ExecuteAsync([], false, actor => ClaimAsync(actor, input, ct), ct);
+
+    public Task<BulletinClaimDto> ClaimAsync(string discordId, Guid itemId, int quantity, CancellationToken ct = default, string? comment = null)
+        => context.ExecuteAsDiscordUserAsync(discordId, [], false, actor => ClaimAsync(actor, new(itemId, quantity, comment), ct), ct);
+
+    private async Task<BulletinClaimDto> ClaimAsync(User actor, CreateBulletinClaimRequest input, CancellationToken ct)
     {
         if (input.Quantity <= 0) throw new ArgumentException("Quantity must be greater than zero.");
         var item = await repository.FindItemAsync(input.BulletinItemId, ct) ?? throw new KeyNotFoundException("Bulletin item not found.");
         var now = time.GetUtcNow().UtcDateTime;
         var reserved = await repository.GetReservedQuantityAsync(item.Id, ct);
         if (!item.IsEffectivelyActive(now, reserved)) throw new InvalidOperationException("This bulletin item is no longer available.");
+        if (item.UniquePerUser && input.Quantity != 1) throw new InvalidOperationException("Only one claim per player is allowed.");
         if (item.UniquePerUser && await repository.HasActiveClaimAsync(item.Id, actor.Id, ct)) throw new InvalidOperationException("You already have an active claim for this item.");
         if (input.Quantity > item.MaxCompletions - reserved) throw new InvalidOperationException("The requested quantity exceeds the remaining charges.");
         var claim = new BulletinClaim(item.Id, actor.Id, input.Quantity, input.Comment, now);
@@ -66,7 +74,7 @@ public sealed class BulletinCommandService(CommandContext context, IBulletinRepo
         await outbox.AddAsync(CreateClaimNotification(claim, item, actor, now), ct);
         await SyncNotificationAsync(item, now, ct);
         return ToClaimDto(claim, actor, item, null);
-    }, ct);
+    }
 
     public Task CancelClaimAsync(Guid claimId, CancellationToken ct = default) => context.ExecuteAsync([], false, async actor =>
     {
@@ -95,28 +103,42 @@ public sealed class BulletinCommandService(CommandContext context, IBulletinRepo
         return true;
     }, ct);
 
-    private Task<bool> ReviewAsync(Guid claimId, string? comment, bool approve, CancellationToken ct) => context.ExecuteAsync([], true, async officer =>
+    public Task ApproveAsync(string discordId, Guid claimId, CancellationToken ct = default, string? comment = null)
+        => context.ExecuteAsDiscordUserAsync(discordId, [], true, officer => ReviewAsync(officer, claimId, comment, true, ct), ct);
+
+    public Task RejectAsync(string discordId, Guid claimId, CancellationToken ct = default, string? comment = null)
+        => context.ExecuteAsDiscordUserAsync(discordId, [], true, officer => ReviewAsync(officer, claimId, comment, false, ct), ct);
+
+    private Task<bool> ReviewAsync(Guid claimId, string? comment, bool approve, CancellationToken ct)
+        => context.ExecuteAsync([], true, officer => ReviewAsync(officer, claimId, comment, approve, ct), ct);
+
+    private async Task<bool> ReviewAsync(User officer, Guid claimId, string? comment, bool approve, CancellationToken ct)
     {
         var claim = await repository.FindClaimAsync(claimId, ct) ?? throw new KeyNotFoundException("Bulletin claim not found.");
-        var target = await context.TargetAsync(claim.UserId, ct);
+        if (claim.Status != Domain.BulletinClaimStatus.Pending) throw new InvalidOperationException("This claim has already been processed.");
+        var target = approve ? await context.TargetAsync(claim.UserId, ct) : await context.FindExistingUserAsync(claim.UserId, ct);
         var item = await repository.FindItemAsync(claim.BulletinItemId, ct) ?? throw new KeyNotFoundException("Bulletin item not found.");
         var now = time.GetUtcNow().UtcDateTime;
-        if (!approve)
+        int? newBalance = null;
+        if (approve)
         {
-            claim.Reject(officer.Id, comment, now);
-            await outbox.RequestDeletionAsync(claim.Id, now, ct, "BulletinClaimCreated");
-            await SyncNotificationAsync(item, now, ct);
-            return true;
+            var amount = checked(item.DkpAmount * claim.Quantity);
+            var state = await ledger.GetStateAsync(target.Id, ct);
+            newBalance = checked(state.Balance + amount);
+            var entry = await ledger.PostAsync(target.Id, officer.Id, Guid.NewGuid(), now, new DkpPosted(amount, item.Title), ct);
+            claim.Approve(officer.Id, [entry.Id], comment, now);
+            if (await repository.GetReservedQuantityAsync(item.Id, ct) >= item.MaxCompletions && await repository.GetPendingQuantityAsync(item.Id, ct) == 0)
+                item.DeactivateAutomatically(now);
         }
-        var operationId = Guid.NewGuid();
-        var amount = checked(item.DkpAmount * claim.Quantity);
-        var entry = await ledger.PostAsync(target.Id, officer.Id, operationId, now, new DkpPosted(amount, item.Title), ct);
-        claim.Approve(officer.Id, [entry.Id], comment, now);
+        else claim.Reject(officer.Id, comment, now);
+
+        if (!target.IsBlocked && target.ReviewNotificationsEnabled)
+            await outbox.AddAsync(RequestNotificationFactory.CreateReview(claim.Id, claim.Quantity, target.DiscordId,
+                target.DiscordName, item.Title, item.DkpAmount, "Bulletin", approve, newBalance, claim.ReviewComment, officer.DiscordName, now), ct);
         await outbox.RequestDeletionAsync(claim.Id, now, ct, "BulletinClaimCreated");
-        if (await repository.GetReservedQuantityAsync(item.Id, ct) >= item.MaxCompletions && await repository.GetPendingQuantityAsync(item.Id, ct) == 0) item.DeactivateAutomatically(now);
         await SyncNotificationAsync(item, now, ct);
         return true;
-    }, ct);
+    }
 
     private async Task SyncNotificationAsync(BulletinItem item, DateTime now, CancellationToken ct)
     {
@@ -134,6 +156,7 @@ public sealed class BulletinCommandService(CommandContext context, IBulletinRepo
             item.DkpAmount,
             UserName = user.DiscordName,
             Quantity = claim.Quantity,
+            claim.Comment,
             claim.CreatedAtUtc
         }), now, claim.Id);
 

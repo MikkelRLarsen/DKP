@@ -5,7 +5,7 @@ namespace DKP.DiscordBot;
 
 public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
 {
-    private const string HelpMessage = """
+    internal const string HelpMessage = """
         🤖 **DKP Bot Help**
 
         Manage characters, earn DKP and buy shop items directly in Discord.
@@ -42,11 +42,11 @@ public sealed class HelpModule : InteractionModuleBase<SocketInteractionContext>
         `/achievements` – See your achievements and available achievement requests.
         `/achievement request` – Request an available achievement.
 
-        Requests and claims are reviewed by Officers. A request does not change your DKP until it is approved. Shop purchases and limits are checked automatically.
+        Post buttons open forms with optional comments. Choose a quantity for claims or purchases. Purchases are immediate. Enable DMs for approvals, denials and Officer comments.
 
-        You can use `/dkp balance` to see your current DKP balance. Slash commands work in all Discord chats where the bot has access.
+        Slash commands work in any chat the bot can access.
 
-        For questions, write in **DKP Bot Help** or contact <@333676904768864268>. The website is available at <https://wowforever.blasterinos.dk/>.
+        Questions? Write in **DKP Bot Help** or contact <@333676904768864268>.
         """;
 
     [SlashCommand("help", "Show the DKP Bot help and introduction", runMode: RunMode.Async)]

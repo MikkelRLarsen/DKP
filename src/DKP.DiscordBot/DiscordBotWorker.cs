@@ -10,6 +10,7 @@ namespace DKP.DiscordBot;
 
 public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient api, ILogger<DiscordBotWorker> logger) : IHostedService, IDisposable
 {
+    private readonly ActionForms forms = new();
     private readonly SemaphoreSlim registrationLock = new(1, 1);
     private DiscordSocketClient? client;
     private InteractionService? interactions;
@@ -522,9 +523,10 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
                 var dkp = root.TryGetProperty("DkpAmount", out var dkpElement) ? dkpElement.GetInt32() : 0;
                 var claimMessage = $"🛡️ **NEW BULLETIN CLAIM**\n\nPlayer: **{claimUser}**\nItem: **{title}**\nQuantity: **{claimQuantity}**\nDKP reward: **{dkp}**";
                 claimMessage += bulletinCommandId is ulong commandId
-                    ? $"\n\nApprove with </bulletin approve:{commandId}> or press **Approve Bulletin Claim**."
-                    : "\n\nApprove with `/bulletin approve` or press **Approve Bulletin Claim**.";
-                return claimMessage;
+                    ? $"\n\nApprove with </bulletin approve:{commandId}> or press **Review Bulletin Claim**."
+                    : "\n\nApprove with `/bulletin approve` or press **Review Bulletin Claim**.";
+                var claimComment = Safe(GetString(root, "Comment"));
+                return string.IsNullOrWhiteSpace(claimComment) ? claimMessage : $"{claimMessage}\nComment: {claimComment}";
             }
             if (notificationType == "DkpAwardRequestCreated")
             {
@@ -744,7 +746,7 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
         catch (JsonException) { return null; }
     }
 
-    private static string FormatPrivateNotification(string payload)
+    internal static string FormatPrivateNotification(string payload)
     {
         try
         {
@@ -760,7 +762,8 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
             var comment = Safe(GetString(root, "ReviewComment"));
             var reviewer = Safe(GetString(root, "ReviewerName") ?? GetString(root, "OfficerName"));
             var icon = action.Equals("approved", StringComparison.OrdinalIgnoreCase) ? "✅" : "❌";
-            var message = $"{icon} **{kind} request {action}**\nSource: **{source}**\nAmount: **{amount} DKP**\nQuantity: **{quantity}**";
+            var subject = kind == "Bulletin" ? "Bulletin claim" : $"{kind} request";
+            var message = $"{icon} **{subject} {action}**\nSource: **{source}**\nAmount: **{amount} DKP**\nQuantity: **{quantity}**";
             if (action.Equals("approved", StringComparison.OrdinalIgnoreCase) && hasNewBalance) message += $"\nNew balance: **{newBalance} DKP**";
             if (!string.IsNullOrWhiteSpace(reviewer)) message += $"\nProcessed by: **{reviewer}**";
             if (!string.IsNullOrWhiteSpace(comment)) message += $"\nComment: {comment}";
@@ -845,10 +848,10 @@ public sealed class DiscordBotWorker(DiscordBotSettings settings, DkpApiClient a
     private async Task HandleInteractionAsync(SocketInteraction interaction)
     {
         if (interactions is null || services is null || client is null) return;
-        if (interaction is SocketModal modal && modal.Data.CustomId.StartsWith(DkpRequestModal.Prefix, StringComparison.Ordinal))
+        if (interaction is SocketModal modal && ActionForms.Handles(modal.Data.CustomId))
         {
             // Handle this dynamic form once, before InteractionService binds its fields.
-            _ = DkpRequestModal.HandleAsync(modal, api, logger);
+            _ = forms.HandleAsync(modal, api, logger);
             return;
         }
         var context = new SocketInteractionContext(client, interaction);

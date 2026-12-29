@@ -23,7 +23,7 @@ using Xunit;
 
 namespace DKP.UnitTest;
 
-public sealed class HostSmokeTests : DatabaseTest
+public sealed partial class HostSmokeTests : DatabaseTest
 {
     [Theory]
     [InlineData("member", "/characters/import")]

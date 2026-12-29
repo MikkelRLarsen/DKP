@@ -22,7 +22,8 @@ public sealed class ShopPurchaseLimitTests
 
         Assert.Equal(2, limits.ActiveQuantity);
         Assert.Equal(2, limits.CountedQuantity);
-        Assert.Equal(1, limits.RemainingQuantity);
+        Assert.Equal(1, first.MaxPerUser - limits.CountedQuantity);
+        Assert.Equal(0, limits.RemainingQuantity); // Both active slots are occupied.
     }
 
     [Fact]
@@ -62,8 +63,11 @@ public sealed class ShopPurchaseLimitTests
 
         var limits = ShopPurchaseLimitRules.Evaluate(state, first, [first, second], [shared], Now);
 
-        Assert.Equal(2, limits.RemainingQuantity);
         Assert.Equal(1, limits.WeeklyRemaining);
+        Assert.Equal(1, limits.RemainingQuantity);
+        var nextWeek = ShopPurchaseLimitRules.Evaluate(state, second, [first, second], [shared], Now.AddDays(7));
+        Assert.Equal(3, nextWeek.WeeklyRemaining);
+        Assert.Equal(2, nextWeek.RemainingQuantity);
     }
 
     private static DkpEvent Purchase(ShopItem item, int quantity, DateTime occurredAtUtc, long sequence)

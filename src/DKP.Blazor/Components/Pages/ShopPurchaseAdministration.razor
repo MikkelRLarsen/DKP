@@ -63,6 +63,7 @@
                     <RadzenDataGridColumn TItem="ShopPurchaseDto" Property="ItemName" Title="Item" />
                     <RadzenDataGridColumn TItem="ShopPurchaseDto" Property="Quantity" Title="Quantity" />
                     <RadzenDataGridColumn TItem="ShopPurchaseDto" Property="TotalDkpCost" Title="DKP" />
+                    <RadzenDataGridColumn TItem="ShopPurchaseDto" Property="Comment" Title="Comment" Width="14rem"><Template Context="purchase"><span style="white-space:pre-wrap;overflow-wrap:anywhere">@purchase.Comment</span></Template></RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="ShopPurchaseDto" Property="CreatedAtUtc" Title="Date">
                         <Template Context="purchase">@purchase.CreatedAtUtc.ToLocalTime().ToString("g")</Template>
                     </RadzenDataGridColumn>

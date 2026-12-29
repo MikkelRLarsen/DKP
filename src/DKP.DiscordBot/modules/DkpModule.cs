@@ -131,43 +131,9 @@ public sealed class DkpModule(DkpApiClient api) : InteractionModuleBase<SocketIn
             : "The request could not be processed. It may already be handled or you may not be an Officer.");
     }
 
-    [ComponentInteraction("award:review:*", true)]
-    public async Task ReviewButtonAsync(string requestId)
-    {
-        if (!Guid.TryParse(requestId, out var id))
-        {
-            await RespondAsync("This request button is invalid.", ephemeral: true);
-            return;
-        }
-
-        var menu = new SelectMenuBuilder()
-            .WithCustomId($"award:review-action:{id:D}")
-            .WithPlaceholder("Approve or deny")
-            .WithMinValues(1).WithMaxValues(1)
-            .AddOption("Approve", "approve", "Award the requested DKP")
-            .AddOption("Deny", "deny", "Reject without awarding DKP");
-        await RespondAsync("Choose an action. For a group, this applies to all remaining players.", components: new ComponentBuilder().WithSelectMenu(menu).Build(), ephemeral: true);
-    }
-
-    [ComponentInteraction("award:review-action:*", true)]
-    public async Task ReviewActionAsync(string requestId)
-    {
-        var component = Context.Interaction as SocketMessageComponent;
-        var action = component?.Data.Values.FirstOrDefault();
-        if (!Guid.TryParse(requestId, out var id) || action is not ("approve" or "deny"))
-        {
-            await RespondAsync("Select a valid review action and try again.", ephemeral: true);
-            return;
-        }
-
-        await DeferAsync(ephemeral: true);
-        var success = action == "approve"
-            ? await api.ApproveAwardRequestAsync(Context.User.Id.ToString(), id, null, CancellationToken.None)
-            : await api.RejectAwardRequestAsync(Context.User.Id.ToString(), id, null, CancellationToken.None);
-        await ModifyOriginalResponseAsync(p => p.Content = success
-            ? (action == "approve" ? "Request approved." : "Request denied.")
-            : "The request could not be processed. It may already be handled or you may not be an Officer.");
-    }
+    [ComponentInteraction("award:review:*", true, RunMode.Async)]
+    public Task ReviewButtonAsync(string requestId)
+        => ActionForms.OpenAsync(Context.Interaction, api, ActionForms.AwardReview, requestId);
 
     [ComponentInteraction("source:request:dkp:*", true, RunMode.Async)]
     public async Task RequestSourceButtonAsync(string presetId)

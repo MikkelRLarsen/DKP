@@ -46,11 +46,12 @@ public sealed class BotShopCommandService(
                 throw new InvalidOperationException("You already have an active RollBonus.");
 
             var now = time.GetUtcNow().UtcDateTime;
+            var comment = PurchasePlaced.NormalizeComment(request.Comment);
             var purchaseId = Guid.NewGuid();
             await ledger.PostAsync(actor.Id, actor.Id, Guid.NewGuid(), now,
-                new PurchasePlaced(purchaseId, item.Id, item.Key, item.Name, request.Quantity, item.Price, item.RollBonusValue), ct);
+                new PurchasePlaced(purchaseId, item.Id, item.Key, item.Name, request.Quantity, item.Price, item.RollBonusValue, comment), ct);
             return new ShopPurchaseDto(purchaseId, actor.Id, actor.DiscordName, null, item.Id, item.Name,
-                request.Quantity, cost, now, null);
+                request.Quantity, cost, now, null, Comment: comment);
         }, ct);
 
     public Task<bool> CancelAsync(string discordId, Guid purchaseId, CancellationToken ct = default)

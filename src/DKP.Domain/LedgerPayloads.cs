@@ -5,8 +5,15 @@ namespace DKP.Domain;
 public interface ILedgerPayload { int Amount { get; } string Reason { get; } }
 public enum LootReserveModifierType { SoftReserve, RollBonus }
 public sealed record DkpPosted([property: JsonRequired] int Amount, [property: JsonRequired] string Reason, Guid? PresetId = null, Guid? AchievementId = null) : ILedgerPayload;
-public sealed record PurchasePlaced([property: JsonRequired] Guid PurchaseId, [property: JsonRequired] Guid ItemId, [property: JsonRequired] string ItemKey, [property: JsonRequired] string ItemName, [property: JsonRequired] int Quantity, [property: JsonRequired] int UnitPrice, [property: JsonRequired] int? RollBonusValue) : ILedgerPayload
+public sealed record PurchasePlaced([property: JsonRequired] Guid PurchaseId, [property: JsonRequired] Guid ItemId, [property: JsonRequired] string ItemKey, [property: JsonRequired] string ItemName, [property: JsonRequired] int Quantity, [property: JsonRequired] int UnitPrice, [property: JsonRequired] int? RollBonusValue, string? Comment = null) : ILedgerPayload
 {
+    public static string? NormalizeComment(string? comment)
+    {
+        if (string.IsNullOrWhiteSpace(comment)) return null;
+        var text = comment.Trim();
+        return text.Length <= 500 ? text : throw new ArgumentException("Comment must be at most 500 characters.");
+    }
+
     public int Amount => checked(-Quantity * UnitPrice);
     public string Reason => $"Purchased {Quantity} x {ItemName}";
 }

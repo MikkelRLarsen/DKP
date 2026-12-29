@@ -20,7 +20,7 @@ public sealed class BotBulletinQueries(IDbContextFactory<Persistence.DkpDbContex
         var claims = await db.BulletinClaims.AsNoTracking()
             .Where(x => ids.Contains(x.BulletinItemId) && (x.Status == DKP.Domain.BulletinClaimStatus.Pending || x.Status == DKP.Domain.BulletinClaimStatus.Approved))
             .ToArrayAsync(ct);
-        return items.Select(item =>
+        return items.Where(item => !item.UniquePerUser || !claims.Any(c => c.BulletinItemId == item.Id && c.UserId == user.Id)).Select(item =>
         {
             var reserved = claims.Where(x => x.BulletinItemId == item.Id).Sum(x => x.Quantity);
             return new BotBulletinItemDto(item.Id, item.Title, item.Description, item.DkpAmount, Math.Max(0, item.MaxCompletions - reserved), item.UniquePerUser, item.DeadlineUtc);
@@ -48,7 +48,7 @@ public sealed class BotBulletinQueries(IDbContextFactory<Persistence.DkpDbContex
             var user = users[claim.UserId];
             var item = items[claim.BulletinItemId];
             var main = user.Characters.FirstOrDefault(x => x.IsMain);
-            return new BulletinClaimDto(claim.Id, item.Id, user.Id, user.DiscordName, main is null ? null : $"{main.FirstName} {main.LastName}", item.Title, claim.Quantity, claim.Comment, DKP.Facade.Contracts.BulletinClaimStatus.Pending, claim.CreatedAtUtc, null, null, null, claim.DkpEventIds);
+            return new BulletinClaimDto(claim.Id, item.Id, user.Id, user.DiscordName, main is null ? null : $"{main.FirstName} {main.LastName}", item.Title, claim.Quantity, claim.Comment, DKP.Facade.Contracts.BulletinClaimStatus.Pending, claim.CreatedAtUtc, null, null, null, claim.DkpEventIds, item.DkpAmount);
         }).ToArray();
     }
 }
